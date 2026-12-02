@@ -1,1 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#6B57FF"/><g fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="17" width="36" height="32" rx="5"/><path d="M14 27h36M23 12v8M41 12v8M24 38l6 6 11-11"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 -13 1110 1110">
+  <defs>
+    <linearGradient id="ls-tile" x1="30.66" y1="1568.9" x2="1046.66" y2="538.9" gradientTransform="translate(0 1579.33) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1888b7"/>
+      <stop offset=".3" stop-color="#0977a6"/>
+      <stop offset=".65" stop-color="#036491"/>
+      <stop offset="1" stop-color="#01476d"/>
+    </linearGradient>
+    <radialGradient id="ls-glow-1" cx="156" cy="1463.33" r="670" gradientTransform="translate(0 1579.33) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#50b8d8" stop-opacity=".76"/>
+      <stop offset=".29" stop-color="#45b1d3" stop-opacity=".51"/>
+      <stop offset=".67" stop-color="#3ba8d1" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#3ba8d1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ls-glow-2" cx="175" cy="833.33" r="770" gradientTransform="translate(0 1579.33) scale(1 -1)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0084bb" stop-opacity=".45"/>
+      <stop offset=".45" stop-color="#0080b8" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#0080b8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#ls-tile)" d="M249,0h612c137.52,0,249,109.69,249,245v594c0,135.31-111.48,245-249,245H249C111.48,1084,0,974.31,0,839V245C0,109.69,111.48,0,249,0Z"/>
+  <path fill="url(#ls-glow-1)" d="M249,0h612c137.52,0,249,109.69,249,245v594c0,135.31-111.48,245-249,245H249C111.48,1084,0,974.31,0,839V245C0,109.69,111.48,0,249,0Z"/>
+  <path fill="url(#ls-glow-2)" d="M249,0h612c137.52,0,249,109.69,249,245v594c0,135.31-111.48,245-249,245H249C111.48,1084,0,974.31,0,839V245C0,109.69,111.48,0,249,0Z"/>
+  <g transform="translate(0 -13) scale(17.34375)" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="14" y="17" width="36" height="32" rx="5"/>
+    <path d="M14 27h36M23 12v8M41 12v8M24 38l6 6 11-11"/>
+  </g>
+</svg>
