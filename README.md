@@ -54,6 +54,9 @@ Every employee gets a **Leaves** page in the YouTrack main menu with their own r
   - Teams connection status, manual sync, automatic refresh and linking of people whose e-mail differs
   - Change history of every administrative change
 
+**Look and feel**
+- Follows the light or dark theme selected in YouTrack, not the operating system theme
+
 **Leave counting**
 - Weekends and the public holidays you enter are never deducted; half-day holidays count as half a day
 - Full-day, half-day and hourly leave are supported
@@ -308,9 +311,9 @@ Upload the new zip over the existing app in **Administration → Apps**. **Do no
 
 Done in 1.4.0: asynchronous Microsoft requests, `minYouTrackVersion` 2026.2.0, privacy policy, demo mode, holidays entered by hand, country-neutral defaults.
 Done in 1.5.0: separate *Upcoming* column for approved leave after today (Leaves page, employee list, leave years, team overview).
+Done in 1.5.1: the widgets follow the theme selected in YouTrack (not the operating system); the theme switch was removed.
 
 Planned:
-- UI follows the YouTrack theme only (no separate theme toggle)
 - `ADMIN_UPDATE_APP` permission for app-wide settings
 - Input size limits
 - Optional German-style entitlement (full leave from the first year)

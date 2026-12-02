@@ -12,7 +12,7 @@
  *   and an optional age floor (≤18 or ≥50 years old → at least 20 days).
  * - Unused leave carries over: remaining(k) = carry-in + entitlement + adjustments − used.
  * - Leave is counted in hours: weekends and public holidays are not deducted, half-day
- *   holidays (arife) count as half a working day, partial-day leave counts its real hours
+ *   holidays (e.g. holiday eves) count as half a working day, partial-day leave counts its real hours
  *   (capped at one working day per day).
  * - Only Teams reasons marked "deducts" reduce the balance; others are reported only.
  */

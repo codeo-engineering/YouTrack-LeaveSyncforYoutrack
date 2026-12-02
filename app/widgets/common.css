@@ -134,7 +134,6 @@ label.field > span.help { font-size: 11px; }
 .userpick div { padding: 6px 10px; cursor: pointer; }
 .userpick div:hover, .userpick div.sel { background: var(--accent-soft); }
 
-.theme-toggle { font-size: 12px; }
 .loading { color: var(--muted); padding: 40px 0; text-align: center; }
 
 .holiday-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; }

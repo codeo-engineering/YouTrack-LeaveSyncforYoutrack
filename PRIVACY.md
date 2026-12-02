@@ -1,6 +1,6 @@
 # Privacy Policy – Leave Sync for YouTrack
 
-**Effective date:** 23 November 2026
+**Effective date:** 2 December 2026
 
 This policy explains what data the **Leave Sync for YouTrack** app ("the app") processes, where it is stored and who it is shared with. The app is published by **Codeo Engineering** ("we", "us").
 
@@ -41,7 +41,7 @@ All of the following is stored in your YouTrack database as app data (entity ext
 The Microsoft access token is held only in memory for the duration of a sync and is never stored. The client secret is stored as a secret app setting in YouTrack and is never sent to the browser.
 
 ### Data stored in the browser
-The app remembers the chosen colour theme (auto, light or dark) in the browser's local storage. No cookies or tracking technologies are used.
+The app stores nothing in the browser: no local storage, no cookies and no tracking technologies. The colour theme follows the theme selected in YouTrack.
 
 ## Who can see the data
 

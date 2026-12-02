@@ -129,37 +129,30 @@
     toastTimer = setTimeout(function () { el.style.display = 'none'; }, isError ? 6000 : 2500);
   };
 
-  // ---- theme (auto / light / dark, remembered per browser) ----
-  const THEME_KEY = 'lt-theme';
-  function systemDark() { return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches; }
-  async function readTheme() {
-    try { if (LT.host && LT.host.storage) return (await LT.host.storage.getItem(THEME_KEY)) || 'auto'; } catch (e) { /* ignore */ }
-    try { return window.localStorage.getItem(THEME_KEY) || 'auto'; } catch (e) { return 'auto'; }
+  // ---- theme: follows the theme selected in YouTrack ----
+  // YouTrack marks its dark theme with the ring-ui-theme-dark class on <body> inside the app frame.
+  // The operating system's prefers-color-scheme is deliberately ignored: YouTrack can be light on a
+  // dark OS and the other way round. The class is watched, so switching the theme in YouTrack applies
+  // right away. Local previews can pass ?theme=dark to imitate the YouTrack dark theme.
+  const DARK_CLASS = 'ring-ui-theme-dark';
+  function youTrackDark() {
+    return !!((document.body && document.body.classList.contains(DARK_CLASS)) ||
+      document.documentElement.classList.contains(DARK_CLASS));
   }
-  async function writeTheme(v) {
-    try { if (LT.host && LT.host.storage) { await LT.host.storage.setItem(THEME_KEY, v); return; } } catch (e) { /* ignore */ }
-    try { window.localStorage.setItem(THEME_KEY, v); } catch (e) { /* ignore */ }
+  function applyTheme() {
+    const theme = youTrackDark() ? 'dark' : 'light';
+    if (document.documentElement.getAttribute('data-theme') !== theme) document.documentElement.setAttribute('data-theme', theme);
   }
-  function applyTheme(v) {
-    const dark = v === 'dark' || (v === 'auto' && systemDark());
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  }
-  LT.initTheme = async function () {
-    LT.theme = await readTheme();
-    applyTheme(LT.theme);
-    if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { applyTheme(LT.theme); });
-  };
-  LT.themeToggle = function () {
-    const labels = { auto: 'Theme: auto', light: 'Theme: light', dark: 'Theme: dark' };
-    const order = ['auto', 'light', 'dark'];
-    const btn = LT.h('button', { class: 'link theme-toggle', title: 'Switch colour theme' }, labels[LT.theme || 'auto']);
-    btn.addEventListener('click', function () {
-      LT.theme = order[(order.indexOf(LT.theme) + 1) % order.length];
-      applyTheme(LT.theme);
-      writeTheme(LT.theme);
-      btn.textContent = labels[LT.theme];
-    });
-    return btn;
+  LT.initTheme = function () {
+    try {
+      if (new URLSearchParams(location.search).get('theme') === 'dark' && document.body) document.body.classList.add(DARK_CLASS);
+    } catch (e) { /* ignore */ }
+    applyTheme();
+    if (window.MutationObserver) {
+      const watch = new MutationObserver(applyTheme);
+      watch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+      if (document.body) watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
   };
 
   window.LT = LT;

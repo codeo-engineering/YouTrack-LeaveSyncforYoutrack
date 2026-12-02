@@ -54,8 +54,7 @@ function render() {
   app.appendChild(h('div', { class: 'page-head' },
     h('div', null, h('h1', null, 'Leave Management'),
       h('div', { class: 'sub' }, 'Employees see only their own balance on the Leaves page. Today: ' + LT.date(d.today))),
-    h('div', { class: 'spacer' }),
-    LT.themeToggle()
+    h('div', { class: 'spacer' })
   ));
 
   if (d.sync.demo) {
@@ -416,7 +415,7 @@ function renderTypes(root) {
   const boxes = {};
   root.appendChild(h('div', { class: 'card', style: { maxWidth: '760px' } },
     h('h2', null, 'Leave types from Teams'),
-    h('p', { class: 'muted small' }, 'These are the reasons people pick in Teams ("Neden"). Tick the ones that are taken from the annual leave balance. Unticked types are only counted and shown. New types stay unticked until you review them.'),
+    h('p', { class: 'muted small' }, 'These are the time-off reasons people pick in Teams Shifts. Tick the ones that are taken from the annual leave balance. Unticked types are only counted and shown. New types stay unticked until you review them.'),
     reasons.length ? h('table', null,
       h('thead', null, h('tr', null, h('th', null, 'Type'), h('th', null, 'Status'), h('th', null, 'Deducts from annual leave'))),
       h('tbody', null, reasons.map(r => {
