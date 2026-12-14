@@ -321,6 +321,7 @@ Done in 1.6.0: dates follow the user's YouTrack date format; every date field ca
 Done in 1.7.0: manual adjustments for a date range, with the working days filled in automatically.
 Done in 1.7.1: unmatched Teams people show how many leave items they have and their dates; links to a YouTrack login that no longer exists are re-matched by e-mail.
 Done in 1.8.0: *Find teams* lists the teams with a Shifts schedule to tick in Leave Management (Team IDs in the settings still work); the same leave in two teams counts once; employees with no leave from Teams are flagged.
+Done in 1.8.1: the Teams with Shifts card is collapsible and shows the teams being read; teams without a Shifts schedule are hidden behind a link.
 
 Planned:
 - `ADMIN_UPDATE_APP` permission for app-wide settings

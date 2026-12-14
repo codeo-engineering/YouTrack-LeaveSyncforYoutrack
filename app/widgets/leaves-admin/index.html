@@ -703,12 +703,30 @@ function renderTeams(root) {
     if (!teamRows.some(t => t.id.toLowerCase() === id.toLowerCase())) teamRows.push({ id, name: null, shifts: undefined });
   });
   const teamChecks = {};
+  const isActive = t => fromSettings.includes(t.id.toLowerCase()) || selected.has(t.id);
+  const active = teamRows.filter(isActive);
+  // Collapsed when teams are already chosen; open when nothing is chosen yet or there is something to fix.
+  const open = S.teamsOpen != null ? S.teamsOpen : (!active.length || !!s.discoverError);
+  const hiddenNoShifts = teamRows.filter(t => t.shifts === false && !isActive(t));
+  const listed = ( S.teamsShowAll ? teamRows : teamRows.filter(t => !(t.shifts === false && !isActive(t)));
+  listed.sort((x, y) => isActive(y) - isActive(x)); // ticked teams first
+  const teamLabel = t => t.name || t.id.slice(0, 8) + '…';
   const teamsCard = h('div', { class: 'card' },
-    h('h2', null, 'Teams with Shifts'),
+    h('div', { class: 'row', style: { marginBottom: '8px' } },
+      h('h2', { style: { margin: 0 } }, 'Teams with Shifts'),
+      h('span', { class: 'spacer' }),
+      h('button', { class: 'link', 'aria-expanded': String(open), onclick: () => { S.teamsOpen = !open; render(); } },
+        open ? 'Hide ▴' : 'Change teams ▾')),
+    !open
+      ? h('div', { class: 'row', style: { gap: '6px' } },
+          h('span', { class: 'small muted' }, active.length ? 'Leave is read from:' : 'No team is selected.'),
+          active.map(t => h('span', { class: 'badge accent', title: t.id + (fromSettings.includes(t.id.toLowerCase()) ? ' · from app settings' : '') }, teamLabel(t))),
+          found.length ? h('span', { class: 'small muted' }, '· ' + found.length + ' teams found, ' + found.filter(t => t.shifts === true).length + ' with Shifts') : null)
+      : h('div', null,
     h('p', { class: 'small muted' }, 'Leave is read from the Shifts schedules of the teams ticked here. ',
       h('b', null, 'Find teams'), ' lists the teams in your Microsoft 365 organization and shows which have a Shifts schedule (needs the Team.ReadBasic.All application permission).'),
     s.discoverError ? h('div', { class: 'notice bad', style: { margin: '8px 0' } }, s.discoverError.message) : null,
-    teamRows.length ? h('table', null, h('tbody', null, teamRows.map(t => {
+    listed.length ? h('table', null, h('tbody', null, listed.map(t => {
       const inSettings = fromSettings.includes(t.id.toLowerCase());
       const cb = h('input', { type: 'checkbox', checked: inSettings || selected.has(t.id), disabled: inSettings || t.shifts === false, 'aria-label': 'Read ' + (t.name || t.id) });
       if (!inSettings) teamChecks[t.id] = cb;
@@ -718,24 +736,28 @@ function renderTeams(root) {
         h('td', { class: 'small' },
           inSettings ? h('span', { class: 'badge neutral', title: 'Entered under Teams team IDs in the app settings' }, 'From app settings') : null, ' ',
           t.shifts === true ? h('span', { class: 'badge accent' }, 'Shifts') : t.shifts === false ? h('span', { class: 'muted' }, 'No Shifts schedule') : t.shifts === null ? h('span', { class: 'muted', title: 'The schedule couldn\'t be checked' }, 'Not checked') : null));
-    }))) : h('p', { class: 'muted small' }, 'No teams yet. Click Find teams.'),
+    }))) : h('p', { class: 'muted small' }, found.length ? 'None of your teams has a Shifts schedule.' : 'No teams yet. Click Find teams.'),
+    hiddenNoShifts.length ? h('button', { class: 'link small', style: { marginTop: '4px' }, onclick: () => { S.teamsShowAll = !S.teamsShowAll; render(); } },
+      S.teamsShowAll ? 'Hide teams without a Shifts schedule' : 'Show ' + hiddenNoShifts.length + (hiddenNoShifts.length === 1 ? ' team' : ' teams') + ' without a Shifts schedule') : null,
     h('div', { class: 'row', style: { marginTop: '10px' } },
       h('button', { onclick: async (ev) => {
         ev.target.disabled = true; ev.target.textContent = 'Finding teams…';
         try {
           const r = await LT.syncAndWait('admin-teams-discover', {}, 'admin-teams-discover');
           if (r.phase === 'running' && r.mode === 'sync') LT.toast('A sync is running – try again in a moment', true);
+          S.teamsOpen = true;
           await refresh(false);
         } catch (e) { LT.toast(e.message, true); ev.target.disabled = false; ev.target.textContent = 'Find teams'; }
       } }, 'Find teams'),
       Object.keys(teamChecks).length ? h('button', { class: 'primary', onclick: () => act(async () => {
         const ids = Object.keys(teamChecks).filter(id => teamChecks[id].checked);
         await LT.post('admin-teams-select', { teamIds: ids });
+        S.teamsOpen = null;
         await LT.syncAndWait('admin-sync', {});
         await refresh(!!S.selected);
       }, 'Teams saved – leave re-read') }, 'Save and sync') : null,
       h('span', { class: 'spacer' }),
-      s.discoveredAt ? h('span', { class: 'small muted' }, 'Teams checked ' + LT.ago(s.discoveredAt)) : null)
+      s.discoveredAt ? h('span', { class: 'small muted' }, 'Teams checked ' + LT.ago(s.discoveredAt)) : null))
   );
 
   const users = S.users;
