@@ -348,8 +348,12 @@ function adminAdjustmentAdd(ctx) {
   const b = body(ctx);
   const u = getEmployeeOr404(b.login);
   const date = optDate(b.date, 'Date');
+  const to = optDate(b.to, 'End date'); // optional: the adjustment covers date..to (shown as a range)
   const days = optNumber(b.days, 'Days');
   if (!date || days === null || days === 0) throw new HttpError(400, 'Date and a non-zero number of days are required');
+  if (to && to < date) throw new HttpError(400, 'The end date must be on or after the start date');
+  if (to && engine.daysBetween(date, to) > 366) throw new HttpError(400, 'A date range can cover at most one year');
+  if (Math.abs(days) > 400) throw new HttpError(400, 'Days must be between -400 and 400');
   const note = String(b.note || '').trim();
   if (!note) throw new HttpError(400, 'Please add a note explaining the adjustment');
   const p = store.getProfile(u);
@@ -357,11 +361,12 @@ function adminAdjustmentAdd(ctx) {
   const adj = {
     id: 'adj_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     date: date, days: days, note: note.slice(0, 500),
+    to: to && to !== date ? to : undefined,
     by: ctx.currentUser.login, byName: ctx.currentUser.visibleName, at: new Date().toISOString()
   };
   p.adjustments.push(adj);
   store.saveProfile(u, p);
-  store.audit(ctx, 'Adjustment added', u.login, { date: date, days: days, note: adj.note });
+  store.audit(ctx, 'Adjustment added', u.login, { date: date, to: adj.to || null, days: days, note: adj.note });
   return { ok: true, adjustment: adj };
 }
 

@@ -501,4 +501,17 @@ t('turning demo mode off replaces demo data with Teams data', () => {
   assert.ok(!state.unmatched.some(u => /demo/.test(u.email || '')), 'demo people removed');
 });
 
+t('adjustment with a date range keeps the end date; bad ranges are refused', () => {
+  const ok = call(admin, 'POST', 'admin-adjustment-add', { body: { login: 'ayse', date: '2026-10-15', to: '2026-10-21', days: -5, note: 'Leave outside Teams' } });
+  assert.strictEqual(ok.code, 200, JSON.stringify(ok.body));
+  assert.strictEqual(ok.body.adjustment.to, '2026-10-21');
+  const single = call(admin, 'POST', 'admin-adjustment-add', { body: { login: 'ayse', date: '2026-10-22', to: '2026-10-22', days: -1, note: 'One day' } });
+  assert.strictEqual(single.body.adjustment.to, undefined, 'same start and end is stored as a single day');
+  assert.strictEqual(call(admin, 'POST', 'admin-adjustment-add', { body: { login: 'ayse', date: '2026-10-21', to: '2026-10-15', days: -5, note: 'x' } }).code, 400);
+  assert.strictEqual(call(admin, 'POST', 'admin-adjustment-add', { body: { login: 'ayse', date: '2025-01-01', to: '2026-06-01', days: -5, note: 'x' } }).code, 400);
+  const me = call(ayse, 'GET', 'me').body;
+  const adj = me.balance.periods.flatMap(p => p.adjustmentList || []).find(a => a.note === 'Leave outside Teams');
+  assert.ok(adj && adj.to === '2026-10-21', 'employee sees the range');
+});
+
 console.log('\n' + passed + ' passed');

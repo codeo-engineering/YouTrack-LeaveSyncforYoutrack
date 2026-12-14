@@ -229,25 +229,93 @@ function renderDetail() {
 
   // adjustments
   const cur = b.current || b.periods[b.periods.length - 1];
-  const adjDate = LT.dateInput({ value: S.data.today >= cur.start && S.data.today <= cur.end ? S.data.today : cur.start, 'aria-label': 'Adjustment date', required: true });
+  const cal = S.data.calendar;
+  const adjDate = LT.dateInput({ value: S.data.today >= cur.start && S.data.today <= cur.end ? S.data.today : cur.start, 'aria-label': 'Adjustment date', required: true, onchange: () => autoFill() });
+  const adjTo = LT.dateInput({ 'aria-label': 'Adjustment end date', onchange: () => autoFill() });
   const adjAmount = h('input', { type: 'number', step: '0.5', placeholder: '+1 or -0.5' });
   const adjUnit = h('select', null, h('option', { value: 'days' }, 'days'), h('option', { value: 'hours' }, 'hours'));
   const adjNote = h('input', { type: 'text', placeholder: 'Reason (visible to the employee)', style: { flex: '1', minWidth: '180px' } });
+  const rangeInfo = h('div', { class: 'small muted', style: { marginTop: '6px' } });
+  const toWrap = h('span', { class: 'row', style: { gap: '6px', display: 'none' } }, h('span', { class: 'small muted' }, 'to'), adjTo);
+  let rangeOn = false, autoValue = null;
+  const rangeBtn = h('button', { type: 'button', title: 'Enter a date range; the working days are counted for you' }, 'Range');
+  rangeBtn.addEventListener('click', () => {
+    rangeOn = !rangeOn;
+    toWrap.style.display = rangeOn ? '' : 'none';
+    rangeBtn.textContent = rangeOn ? 'Single day' : 'Range';
+    if (!rangeOn) { if (autoValue !== null && adjAmount.value === String(autoValue)) adjAmount.value = ''; autoValue = null; rangeInfo.textContent = ''; }
+    else { if (!adjTo.value && adjDate.value) adjTo.value = adjDate.value; autoFill(); adjTo.querySelector('input').focus(); }
+  });
+  adjUnit.addEventListener('change', () => autoFill());
+
+  // Working days in a range, like Teams leave: non-working days and full holidays don't count,
+  // half-day holidays count as half a day.
+  const holidayHalf = {};
+  (cal.fixedHolidays || []).concat(cal.holidays || []).forEach(x => { if (x && x.date) holidayHalf[x.date] = holidayHalf[x.date] === false ? false : !!x.half; });
+  function workingDays(from, to) {
+    let n = 0;
+    for (let d = new Date(from + 'T00:00:00Z'); d <= new Date(to + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) {
+      const iso = d.toISOString().slice(0, 10);
+      if ((cal.weekendDays || []).includes(d.getUTCDay())) continue;
+      if (iso in holidayHalf) { if (holidayHalf[iso]) n += 0.5; continue; }
+      n += 1;
+    }
+    return n;
+  }
+  function rangeDates() {
+    let a = adjDate.value, c = adjTo.value || a;
+    if (a && c && c < a) { const t = a; a = c; c = t; }
+    return { a, c };
+  }
+  // Fills the amount with minus the working days in the range (leave taken outside Teams),
+  // unless the admin typed a different amount.
+  function autoFill() {
+    if (!rangeOn) return;
+    const { a, c } = rangeDates();
+    if (!a || !c) { rangeInfo.textContent = ''; return; }
+    const n = workingDays(a, c);
+    const value = -(adjUnit.value === 'hours' ? n * cal.workdayHours : n);
+    if (adjAmount.value === '' || (autoValue !== null && adjAmount.value === String(autoValue))) adjAmount.value = String(value);
+    autoValue = value;
+    const total = Math.round((Date.parse(c) - Date.parse(a)) / 86400000) + 1;
+    rangeInfo.textContent = LT.range(a, c) + ': ' + LT.n(n) + (n === 1 ? ' working day' : ' working days') +
+      ' out of ' + total + ' calendar day' + (total === 1 ? '' : 's') + ' (non-working days and holidays are not counted). Change the amount if needed.';
+  }
+
   const allAdj = (profile.adjustments || []).slice().sort((a, c) => (a.date < c.date ? 1 : -1));
   wrap.appendChild(h('div', { class: 'card' },
     h('h3', null, 'Manual adjustments'),
-    h('p', { class: 'small muted' }, 'Add days (e.g. extra leave) or subtract them (e.g. leave taken outside Teams). The date decides which leave year it belongs to.'),
-    h('div', { class: 'row' }, adjDate, adjAmount, adjUnit, adjNote,
+    h('p', { class: 'small muted' }, 'Add days (e.g. extra leave) or subtract them (e.g. leave taken outside Teams). Use Range to enter a period: the working days are counted for you. The start date decides which leave year it belongs to.'),
+    h('div', { class: 'row' }, adjDate, toWrap, rangeBtn, adjAmount, adjUnit, adjNote,
       h('button', { onclick: () => act(async () => {
         if (!adjDate.value) throw new Error('Enter a valid date (' + LT.dateExample() + ')');
+        if (rangeOn && adjTo.isInvalid()) throw new Error('Enter a valid end date (' + LT.dateExample() + ')');
         const v = Number(adjAmount.value);
         if (!v) throw new Error('Enter a non-zero amount');
-        const days = adjUnit.value === 'hours' ? v / S.data.calendar.workdayHours : v;
-        await LT.post('admin-adjustment-add', { login: user.login, date: adjDate.value, days: Math.round(days * 100) / 100, note: adjNote.value });
+        if (!adjNote.value.trim()) throw new Error('Add a reason; the employee sees it');
+        const { a, c } = rangeOn ? rangeDates() : { a: adjDate.value, c: adjDate.value };
+        const perDay = adjUnit.value === 'hours' ? 1 / cal.workdayHours : 1;
+        // A range that crosses a work anniversary is split so each leave year gets its own days,
+        // as long as the amount is the automatic one.
+        const parts = [];
+        if (rangeOn && c !== a && autoValue !== null && v === autoValue) {
+          b.periods.forEach(p => {
+            const s0 = a > p.start ? a : p.start, e0 = c < p.end ? c : p.end;
+            if (s0 > e0) return;
+            const n = workingDays(s0, e0);
+            if (n) parts.push({ date: s0, to: e0, days: -n });
+          });
+          if (!parts.length || parts.reduce((t, x) => t + x.days, 0) !== Math.round(v * perDay * 100) / 100) parts.length = 0;
+        }
+        if (!parts.length) parts.push({ date: a, to: c !== a ? c : undefined, days: Math.round(v * perDay * 100) / 100 });
+        for (const part of parts) {
+          await LT.post('admin-adjustment-add', { login: user.login, date: part.date, to: part.to, days: part.days, note: adjNote.value });
+        }
         await refresh(true);
       }, 'Adjustment added') }, 'Add')),
+    rangeInfo,
     allAdj.length ? h('table', { style: { marginTop: '10px' } }, h('tbody', null, allAdj.map(a => h('tr', null,
-      h('td', null, LT.date(a.date)), h('td', { class: 'num' }, LT.signed(a.days) + ' d'), h('td', null, a.note),
+      h('td', null, LT.range(a.date, a.to || a.date)), h('td', { class: 'num' }, LT.signed(a.days) + ' d'), h('td', null, a.note),
       h('td', { class: 'small muted' }, a.byName || a.by),
       h('td', null, h('button', { class: 'link', onclick: () => act(async () => {
         await LT.post('admin-adjustment-remove', { login: user.login, id: a.id }); await refresh(true);

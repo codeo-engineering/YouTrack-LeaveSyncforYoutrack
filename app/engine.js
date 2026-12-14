@@ -85,6 +85,11 @@ function addYears(iso, n) {
   return y + '-' + pad(p.m) + '-' + pad(d);
 }
 
+/** Number of days from a to b (both yyyy-mm-dd); negative if b is before a. */
+function daysBetween(a, b) {
+  return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+}
+
 function addDays(iso, n) {
   return isoFromMs(msFromIso(iso) + n * DAY_MS);
 }
@@ -626,6 +631,7 @@ module.exports = {
   openingForRemainingOn: openingForRemainingOn,
   addYears: addYears,
   addDays: addDays,
+  daysBetween: daysBetween,
   dayOfWeek: dayOfWeek,
   localMidnightUtc: localMidnightUtc,
   todayIso: todayIso,

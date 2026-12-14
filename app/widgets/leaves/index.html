@@ -238,7 +238,7 @@ function render() {
   const adjCard = adjList.length ? h('div', { class: 'card' },
     h('h2', null, 'Adjustments'),
     h('table', null, h('tbody', null, adjList.map(a => h('tr', null,
-      h('td', null, LT.date(a.date)), h('td', { class: 'num' }, LT.signedDays(a.days)), h('td', null, a.note)))))
+      h('td', null, LT.range(a.date, a.to || a.date)), h('td', { class: 'num' }, LT.signedDays(a.days)), h('td', null, a.note)))))
   ) : null;
 
   app.appendChild(h('div', { class: 'stack', style: { marginTop: '20px' } }, usageCard, historyCard, adjCard));

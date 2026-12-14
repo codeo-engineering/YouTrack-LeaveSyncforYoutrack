@@ -46,7 +46,7 @@ Every employee gets a **Leaves** page in the YouTrack main menu with their own r
   - Employees, hire dates, optional birth dates and starting balances
   - Automatic entitlement by years of service, with per-year overrides
   - Automatic carry-over of unused leave on every work anniversary
-  - Manual adjustments with a required reason
+  - Manual adjustments with a required reason, for a single day or a date range (working days are counted for you)
   - Corrections of individual Teams leave items (different number of days/hours, or excluded)
   - Leave types: choose which Teams reasons are deducted from annual leave
   - Public holidays and company days off that you enter, one year at a time, with copy from the previous year
@@ -314,6 +314,7 @@ Done in 1.4.0: asynchronous Microsoft requests, `minYouTrackVersion` 2026.2.0, p
 Done in 1.5.0: separate *Upcoming* column for approved leave after today (Leaves page, employee list, leave years, team overview).
 Done in 1.5.1: the widgets follow the theme selected in YouTrack (not the operating system); the theme switch was removed.
 Done in 1.6.0: dates follow the user's YouTrack date format; every date field can be typed as well as picked from a calendar.
+Done in 1.7.0: manual adjustments for a date range, with the working days filled in automatically.
 
 Planned:
 - `ADMIN_UPDATE_APP` permission for app-wide settings
