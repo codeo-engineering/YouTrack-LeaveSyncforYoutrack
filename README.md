@@ -56,6 +56,7 @@ Every employee gets a **Leaves** page in the YouTrack main menu with their own r
 
 **Look and feel**
 - Follows the light or dark theme selected in YouTrack, not the operating system theme
+- Dates are shown in the date format from each user's YouTrack profile; date fields can be typed in that format or picked from a calendar
 
 **Leave counting**
 - Weekends and the public holidays you enter are never deducted; half-day holidays count as half a day
@@ -312,6 +313,7 @@ Upload the new zip over the existing app in **Administration → Apps**. **Do no
 Done in 1.4.0: asynchronous Microsoft requests, `minYouTrackVersion` 2026.2.0, privacy policy, demo mode, holidays entered by hand, country-neutral defaults.
 Done in 1.5.0: separate *Upcoming* column for approved leave after today (Leaves page, employee list, leave years, team overview).
 Done in 1.5.1: the widgets follow the theme selected in YouTrack (not the operating system); the theme switch was removed.
+Done in 1.6.0: dates follow the user's YouTrack date format; every date field can be typed as well as picked from a calendar.
 
 Planned:
 - `ADMIN_UPDATE_APP` permission for app-wide settings

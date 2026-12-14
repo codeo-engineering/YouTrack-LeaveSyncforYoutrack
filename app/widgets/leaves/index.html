@@ -116,8 +116,8 @@ function render() {
   });
   const controls = [h('span', { class: 'muted' }, 'Show'), sel];
   if (v.kind === 'custom') {
-    const from = h('input', { type: 'date', value: v.from, 'aria-label': 'From' });
-    const to = h('input', { type: 'date', value: v.to, 'aria-label': 'To' });
+    const from = LT.dateInput({ value: v.from, 'aria-label': 'From' });
+    const to = LT.dateInput({ value: v.to, 'aria-label': 'To' });
     const apply = () => {
       if (!from.value || !to.value) return;
       const a = from.value <= to.value ? from.value : to.value, c = from.value <= to.value ? to.value : from.value;
@@ -271,8 +271,8 @@ function renderTeam() {
   });
   const controls = [h('span', { class: 'muted' }, 'Show'), sel];
   if (v.kind === 'custom') {
-    const from = h('input', { type: 'date', value: v.from, 'aria-label': 'From' });
-    const to = h('input', { type: 'date', value: v.to, 'aria-label': 'To' });
+    const from = LT.dateInput({ value: v.from, 'aria-label': 'From' });
+    const to = LT.dateInput({ value: v.to, 'aria-label': 'To' });
     const apply = () => {
       if (!from.value || !to.value) return;
       const a = from.value <= to.value ? from.value : to.value, c = from.value <= to.value ? to.value : from.value;

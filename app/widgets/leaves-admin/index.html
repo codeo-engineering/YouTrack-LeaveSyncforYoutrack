@@ -35,13 +35,16 @@ async function refresh(keepDetail) {
   if (keepDetail) await loadDetail();
   render();
 }
+// Runs an action and reports the result in a toast. Errors are shown, not rethrown, so a validation
+// message doesn't end up as an uncaught error in the console. Returns true when the action succeeded.
 async function act(fn, okMsg) {
   try {
     await fn();
     if (okMsg) LT.toast(okMsg);
+    return true;
   } catch (e) {
-    LT.toast(e.message, true);
-    throw e;
+    LT.toast(e && e.message ? e.message : 'Something went wrong', true);
+    return false;
   }
 }
 
@@ -127,8 +130,8 @@ function renderDetail() {
     h('button', { class: 'danger', onclick: () => removeEmployee(user) }, 'Stop tracking')));
 
   // profile form
-  const hire = h('input', { type: 'date', value: profile.hireDate || '' });
-  const birth = h('input', { type: 'date', value: profile.birthDate || '' });
+  const hire = LT.dateInput({ value: profile.hireDate || '', 'aria-label': 'Hire date', required: true });
+  const birth = LT.dateInput({ value: profile.birthDate || '', 'aria-label': 'Birth date' });
   const autoOpening = !(typeof profile.openingDays === 'number');
   const openingAuto = h('input', { type: 'checkbox', checked: autoOpening });
   const opening = h('input', { type: 'number', step: '0.5', value: autoOpening ? '' : profile.openingDays, placeholder: b.configured ? String(b.openingAuto) : '', disabled: autoOpening });
@@ -176,6 +179,8 @@ function renderDetail() {
     ) : null,
     h('div', { class: 'row', style: { marginTop: '16px' } }, h('span', { class: 'spacer' }),
       h('button', { class: 'primary', onclick: () => act(async () => {
+        if (!hire.value) throw new Error('Enter a valid hire date (' + LT.dateExample() + ')');
+        if (birth.isInvalid()) throw new Error('Enter a valid birth date (' + LT.dateExample() + ') or leave it empty');
         const trackChanged = b.configured && track.value && track.value !== b.trackingStart;
         await LT.post('admin-employee-save', {
           login: user.login, hireDate: hire.value, birthDate: birth.value || null,
@@ -224,7 +229,7 @@ function renderDetail() {
 
   // adjustments
   const cur = b.current || b.periods[b.periods.length - 1];
-  const adjDate = h('input', { type: 'date', value: S.data.today >= cur.start && S.data.today <= cur.end ? S.data.today : cur.start });
+  const adjDate = LT.dateInput({ value: S.data.today >= cur.start && S.data.today <= cur.end ? S.data.today : cur.start, 'aria-label': 'Adjustment date', required: true });
   const adjAmount = h('input', { type: 'number', step: '0.5', placeholder: '+1 or -0.5' });
   const adjUnit = h('select', null, h('option', { value: 'days' }, 'days'), h('option', { value: 'hours' }, 'hours'));
   const adjNote = h('input', { type: 'text', placeholder: 'Reason (visible to the employee)', style: { flex: '1', minWidth: '180px' } });
@@ -234,6 +239,7 @@ function renderDetail() {
     h('p', { class: 'small muted' }, 'Add days (e.g. extra leave) or subtract them (e.g. leave taken outside Teams). The date decides which leave year it belongs to.'),
     h('div', { class: 'row' }, adjDate, adjAmount, adjUnit, adjNote,
       h('button', { onclick: () => act(async () => {
+        if (!adjDate.value) throw new Error('Enter a valid date (' + LT.dateExample() + ')');
         const v = Number(adjAmount.value);
         if (!v) throw new Error('Enter a non-zero amount');
         const days = adjUnit.value === 'hours' ? v / S.data.calendar.workdayHours : v;
@@ -276,8 +282,8 @@ function renderDetail() {
   });
   const rangeControls = [rangeSel];
   if (rr.key === 'custom') {
-    const from = h('input', { type: 'date', value: rr.from || '', 'aria-label': 'From' });
-    const to = h('input', { type: 'date', value: rr.to || '', 'aria-label': 'To' });
+    const from = LT.dateInput({ value: rr.from || '', 'aria-label': 'From' });
+    const to = LT.dateInput({ value: rr.to || '', 'aria-label': 'To' });
     const apply = () => {
       let a = from.value || null, c = to.value || null;
       if (a && c && a > c) { const t = a; a = c; c = t; }
@@ -366,8 +372,8 @@ async function openAddEmployee() {
   let chosen = null;
   const search = h('input', { type: 'text', placeholder: 'Search by name, login or e-mail', style: { width: '100%' } });
   const listEl = h('div', { class: 'userpick' });
-  const hire = h('input', { type: 'date' });
-  const birth = h('input', { type: 'date' });
+  const hire = LT.dateInput({ 'aria-label': 'Hire date', required: true });
+  const birth = LT.dateInput({ 'aria-label': 'Birth date' });
   function draw() {
     const q = search.value.trim().toLowerCase();
     clear(listEl);
@@ -390,7 +396,8 @@ async function openAddEmployee() {
         h('button', { onclick: close }, 'Cancel'),
         h('button', { class: 'primary', onclick: () => act(async () => {
           if (!chosen) throw new Error('Choose a person');
-          if (!hire.value) throw new Error('Enter the hire date');
+          if (!hire.value) throw new Error('Enter a valid hire date (' + LT.dateExample() + ')');
+          if (birth.isInvalid()) throw new Error('Enter a valid birth date (' + LT.dateExample() + ') or leave it empty');
           await LT.post('admin-employee-save', { login: chosen, hireDate: hire.value, birthDate: birth.value || null });
           if (S.data.sync.configured) { try { await LT.syncAndWait('admin-sync', {}); } catch (e) { /* shown on the Teams tab */ } }
           S.modal = null; S.selected = chosen;
@@ -484,7 +491,7 @@ function renderCalendar(root) {
       tbody.appendChild(h('tr', null, h('td', { colspan: '4', class: 'muted small' }, 'No days entered for ' + (shownYear === 'all' ? 'any year' : shownYear) + '.')));
     }
     visible.forEach(r => tbody.appendChild(h('tr', null,
-      h('td', null, h('input', { type: 'date', value: r.date, oninput: e => { r.date = e.target.value; } })),
+      h('td', null, r._field = LT.dateInput({ value: r.date, 'aria-label': 'Date', onchange: v => { r.date = v; } })),
       h('td', null, h('input', { type: 'text', value: r.name, style: { width: '100%' }, oninput: e => { r.name = e.target.value; } }),
         r.copied ? h('div', { class: 'small muted' }, 'Copied – check the date') : null),
       h('td', null, h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: r.half, onchange: e => { r.half = e.target.checked; } }), 'Half day')),
@@ -517,6 +524,7 @@ function renderCalendar(root) {
     ),
     h('div', { class: 'row' }, h('span', { class: 'spacer' }),
       h('button', { class: 'primary', onclick: () => act(async () => {
+        if (rows.some(r => r._field && r._field.isInvalid())) throw new Error('A holiday has a date that isn\'t valid. Use ' + LT.dateExample() + '.');
         await LT.post('admin-config-save', {
           workdayHours: hours.value,
           utcOffsetMinutes: Math.round(Number(offset.value) * 60),

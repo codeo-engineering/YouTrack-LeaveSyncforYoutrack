@@ -96,6 +96,12 @@ input, select, textarea {
 }
 input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type="number"] { width: 90px; }
+.date-field { position: relative; display: inline-flex; align-items: center; }
+.date-field .date-text { width: 140px; padding-right: 30px; }
+.date-field .date-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 3px; color: var(--muted); cursor: pointer; line-height: 0; border-radius: 4px; }
+.date-field .date-btn:hover { color: var(--text); background: var(--surface-2); }
+.date-field .date-picker { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.date-field.invalid .date-text { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
 input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); vertical-align: middle; }
 label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 label.field > span.help { font-size: 11px; }
