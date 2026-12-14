@@ -18,6 +18,12 @@
  * Sync progress is kept in AppGlobalStorage.leaveSync and cleared when the sync finishes.
  * The access token only travels through the async execution context (ctx.store), never storage.
  *
+ * The same machinery also finds the teams that have a Shifts schedule (mode 'discover', started from
+ * Leave Management → Teams connection → Find teams):
+ *        GET /teams                                     (Team.ReadBasic.All, follows @odata.nextLink)
+ *        GET /teams/{teamId}/schedule                   (Schedule.Read.All; 404 = no Shifts schedule)
+ * Teams chosen there are read together with the IDs in the app settings.
+ *
  * Demo mode ("Use demo data" setting): no Microsoft calls at all. demo-data.js answers the same
  * Graph requests with sample data and the sync runs to the end inside the request.
  */
@@ -46,19 +52,35 @@ function isDemo(settings) {
   return !!(settings && settings.demoMode);
 }
 
-function isConfigured(settings) {
-  if (isDemo(settings)) return true;
-  return !!(settings && settings.tenantId && settings.clientId && settings.clientSecret && settings.teamIds);
+function hasCredentials(settings) {
+  return !!(settings && settings.tenantId && settings.clientId && settings.clientSecret);
 }
 
-function teamIdList(settings) {
-  return String(settings.teamIds || '').split(/[\s,;]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+/** Ready to sync: demo mode, or credentials plus at least one team (from settings or chosen in the app). */
+function isConfigured(settings, cfg) {
+  if (isDemo(settings)) return true;
+  return hasCredentials(settings) && teamIdList(settings, cfg).length > 0;
+}
+
+/** Team IDs typed in the app settings. */
+function settingsTeamIds(settings) {
+  return String((settings && settings.teamIds) || '').split(/[\s,;]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+}
+
+/** All teams to read: the IDs in the app settings plus the teams chosen in Leave Management. */
+function teamIdList(settings, cfg) {
+  const out = [];
+  settingsTeamIds(settings).concat((cfg && cfg.teamIds) || []).forEach(function (id) {
+    const k = String(id).toLowerCase();
+    if (out.map(function (x) { return x.toLowerCase(); }).indexOf(k) === -1) out.push(String(id));
+  });
+  return out;
 }
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Catches typical copy/paste and browser-autofill mistakes before calling Microsoft. */
-function validateSettings(settings) {
+function validateSettings(settings, cfg, credentialsOnly) {
   const tenant = String(settings.tenantId || '').trim();
   const client = String(settings.clientId || '').trim();
   if (tenant.indexOf('@') !== -1) {
@@ -70,11 +92,13 @@ function validateSettings(settings) {
   if (!GUID_RE.test(client)) {
     throw new SyncError('The "Application (client) ID" setting is not a valid ID. Copy it from the app\'s Overview page in Entra (not the Object ID or the Secret ID).');
   }
-  const teams = teamIdList(settings);
-  if (teams.length > 20) throw new SyncError('Too many Teams team IDs: up to 20 teams are supported.');
-  teams.forEach(function (id) {
+  if (credentialsOnly) return;
+  const teams = teamIdList(settings, cfg);
+  if (!teams.length) throw new SyncError('No team is selected. Choose the teams that use Shifts under Leave Management → Teams connection → Teams with Shifts, or enter Team IDs in the app settings.');
+  if (teams.length > 20) throw new SyncError('Too many teams: up to 20 teams are supported.');
+  settingsTeamIds(settings).forEach(function (id) {
     if (!GUID_RE.test(id)) {
-      throw new SyncError('A Teams team ID is not valid. Use the GUID after groupId= in the team link.');
+      throw new SyncError('A Teams team ID in the app settings is not valid. Use the GUID after groupId= in the team link.');
     }
   });
 }
@@ -122,6 +146,7 @@ function status(ctx, cfg, admin) {
   const out = {
     demo: isDemo(ctx.settings),
     phase: phase,
+    mode: phase !== 'idle' ? (st.mode || 'sync') : null,
     startedAt: phase !== 'idle' ? st.startedAt : null,
     lastSyncAt: cfg.lastSyncAt || null,
     failed: !!cfg.lastSyncError
@@ -144,15 +169,15 @@ function start(ctx, opts) {
   opts = opts || {};
   const settings = ctx.settings || {};
   const cfg = store.getConfig(ctx);
-  if (!isConfigured(settings)) return { phase: 'not-configured' };
+  if (!isConfigured(settings, cfg)) return { phase: 'not-configured' };
 
   const now = Date.now();
   let st = getState(ctx);
-  if (st && st.running && now - Date.parse(st.updatedAt) < STALE_RUN_MS) return { phase: 'running', startedAt: st.startedAt };
+  if (st && st.running && now - Date.parse(st.updatedAt) < STALE_RUN_MS) return { phase: 'running', mode: st.mode || 'sync', startedAt: st.startedAt };
 
   const demoMode = isDemo(settings);
   const modeChanged = !!cfg.lastSyncDemo !== demoMode;
-  const resuming = !demoMode && !modeChanged && !!(st && st.paused && now - Date.parse(st.updatedAt) < PAUSE_RESUME_MS);
+  const resuming = !demoMode && !modeChanged && !!(st && st.paused && (st.mode || 'sync') === 'sync' && now - Date.parse(st.updatedAt) < PAUSE_RESUME_MS);
   if (!resuming && !opts.force && !modeChanged) {
     const last = cfg.lastSyncAt ? Date.parse(cfg.lastSyncAt) : 0;
     const interval = Math.max(5, +cfg.syncIntervalMinutes || 30) * 60000;
@@ -161,7 +186,7 @@ function start(ctx, opts) {
 
   if (!demoMode) {
     try {
-      validateSettings(settings);
+      validateSettings(settings, cfg);
     } catch (e) {
       recordFailure(ctx, e);
       return { phase: 'failed' };
@@ -176,6 +201,7 @@ function start(ctx, opts) {
     const today = engine.todayIso(cfg);
     st = {
       id: newId(),
+      mode: 'sync',
       running: true,
       paused: false,
       startedAt: new Date(now).toISOString(),
@@ -191,10 +217,11 @@ function start(ctx, opts) {
       pages: {},
       looked: {},
       lookups: {},
+      seen: {},
       requests: 0,
       chainStep: 0
     };
-    (demoMode ? [demo.TEAM_ID] : teamIdList(settings)).forEach(function (teamId) {
+    (demoMode ? [demo.TEAM_ID] : teamIdList(settings, cfg)).forEach(function (teamId) {
       st.queue.push({ kind: 'reasons', teamId: teamId, url: teamPath(teamId, 'timeOffReasons') });
       st.queue.push({ kind: 'timesOff', teamId: teamId, url: teamPath(teamId, 'timesOff') });
     });
@@ -209,6 +236,57 @@ function start(ctx, opts) {
 
   requestToken(ctx, settings, st.id);
   return { phase: resuming ? 'resumed' : 'started', startedAt: st.startedAt };
+}
+
+/**
+ * Finds the teams in the Microsoft 365 tenant and which of them have a Shifts schedule.
+ * Returns { phase: 'started' | 'resumed' | 'running' | 'done' | 'not-configured' | 'failed' }.
+ */
+function discover(ctx) {
+  const settings = ctx.settings || {};
+  const cfg = store.getConfig(ctx);
+  const now = Date.now();
+  let st = getState(ctx);
+  if (st && st.running && now - Date.parse(st.updatedAt) < STALE_RUN_MS) return { phase: 'running', mode: st.mode || 'sync' };
+
+  if (isDemo(settings)) {
+    cfg.discoveredTeams = demo.teams();
+    cfg.discoveredAt = new Date(now).toISOString();
+    cfg.discoverError = null;
+    store.saveConfig(ctx, cfg);
+    return { phase: 'done' };
+  }
+  if (!hasCredentials(settings)) return { phase: 'not-configured' };
+  try {
+    validateSettings(settings, cfg, true);
+  } catch (e) {
+    recordDiscoverFailure(ctx, e);
+    return { phase: 'failed' };
+  }
+
+  const resuming = !!(st && st.paused && st.mode === 'discover' && now - Date.parse(st.updatedAt) < PAUSE_RESUME_MS);
+  if (resuming) {
+    st.running = true;
+    st.paused = false;
+    st.chainStep = 0;
+  } else {
+    st = {
+      id: newId(),
+      mode: 'discover',
+      running: true,
+      paused: false,
+      startedAt: new Date(now).toISOString(),
+      queue: [{ kind: 'teamsList', url: '/teams?$select=id,displayName' }],
+      teams: {},
+      pages: {},
+      requests: 0,
+      chainStep: 0
+    };
+  }
+  st.updatedAt = new Date(now).toISOString();
+  saveState(ctx, st);
+  requestToken(ctx, settings, st.id);
+  return { phase: resuming ? 'resumed' : 'started' };
 }
 
 /** Demo mode: answers the queued Graph requests locally and finishes the sync right away. */
@@ -344,6 +422,34 @@ function handleOne(st, req, res) {
     st.queue.push(req);
     return;
   }
+  if (req.kind === 'teamsList') {
+    if (code === 403 || code === 401) {
+      throw new SyncError('Microsoft didn\'t allow listing the teams (HTTP ' + code + '). Add the Team.ReadBasic.All application permission to the app registration and grant admin consent, or enter the Team IDs in the app settings instead.');
+    }
+    if (code < 200 || code >= 300 || !body) {
+      const d = microsoftError(body);
+      throw new SyncError('Could not list the teams (HTTP ' + code + ')' + (d ? ': ' + d : '.'));
+    }
+    (Array.isArray(body.value) ? body.value : []).forEach(function (t) {
+      if (!t || !t.id || st.teams[t.id]) return;
+      st.teams[t.id] = { id: t.id, name: t.displayName || t.id, shifts: null };
+      st.queue.push({ kind: 'schedule', teamId: t.id, url: teamPath(t.id, '').replace(/\/$/, '') });
+    });
+    const more = body['@odata.nextLink'];
+    st.pages.teams = (st.pages.teams || 0) + 1;
+    if (more && st.pages.teams < MAX_PAGES_PER_TEAM) {
+      st.queue.unshift({ kind: 'teamsList', url: more.indexOf(GRAPH) === 0 ? more.slice(GRAPH.length) : more });
+    }
+    return;
+  }
+  if (req.kind === 'schedule') {
+    const t = st.teams[req.teamId];
+    if (!t) return;
+    if (code >= 200 && code < 300 && body) t.shifts = body.enabled !== false;
+    else if (code === 404) t.shifts = false; // no Shifts schedule in this team
+    else { t.shifts = null; t.checkFailed = code; } // e.g. 403: the schedule couldn't be read
+    return;
+  }
   if (req.kind === 'user') {
     st.looked[req.aadId] = true;
     st.lookups[req.aadId] = code >= 200 && code < 300 && body
@@ -379,6 +485,11 @@ function addItem(st, teamId, item) {
   if (!eff) return;
   const v = eff.version;
   if (!v.endDateTime || String(v.startDateTime).slice(0, 10) < st.since) return;
+  // The same time off entered in two different teams' schedules is counted once.
+  const key = item.userId + '|' + v.startDateTime + '|' + v.endDateTime;
+  st.seen = st.seen || {};
+  if (st.seen[key] && st.seen[key] !== teamId) return;
+  st.seen[key] = teamId;
   const rec = {
     id: item.id,
     teamId: teamId,
@@ -400,9 +511,10 @@ function addItem(st, teamId, item) {
 
 /** Schedules the next batch, pauses at the chain limit, or finishes the sync. */
 function next(ctx, st, token) {
-  if (!st.queue.length) queueLookups(ctx, st);
+  const discovering = st.mode === 'discover';
+  if (!st.queue.length && !discovering) queueLookups(ctx, st);
   if (!st.queue.length) {
-    finish(ctx, st);
+    if (discovering) finishDiscover(ctx, st); else finish(ctx, st);
     return;
   }
   if (st.chainStep >= CHAIN_LIMIT) {
@@ -588,6 +700,28 @@ function finish(ctx, st) {
   saveState(ctx, null);
 }
 
+/** Stores the teams found, with whether each has a Shifts schedule, and clears the state. */
+function finishDiscover(ctx, st) {
+  const cfg = store.getConfig(ctx);
+  cfg.discoveredTeams = Object.keys(st.teams).map(function (id) { return st.teams[id]; })
+    .sort(function (a, b) { return (b.shifts === true) - (a.shifts === true) || String(a.name).localeCompare(String(b.name)); });
+  cfg.discoveredAt = new Date().toISOString();
+  cfg.discoverError = null;
+  store.saveConfig(ctx, cfg);
+  saveState(ctx, null);
+}
+
+function recordDiscoverFailure(ctx, e) {
+  const userFacing = e && e.userFacing;
+  if (!userFacing) console.error('Leave Sync: unexpected error while finding teams: ' + (e && e.stack || e));
+  const cfg = store.getConfig(ctx);
+  cfg.discoverError = {
+    at: new Date().toISOString(),
+    message: userFacing ? e.message : 'Unexpected error while finding the teams. Try again later, or enter the Team IDs in the app settings.'
+  };
+  store.saveConfig(ctx, cfg);
+}
+
 function recordFailure(ctx, e) {
   const userFacing = e && e.userFacing;
   if (!userFacing) console.error('Leave Sync: unexpected sync error: ' + (e && e.stack || e));
@@ -601,7 +735,7 @@ function recordFailure(ctx, e) {
 }
 
 function fail(ctx, st, e) {
-  recordFailure(ctx, e);
+  if (st && st.mode === 'discover') recordDiscoverFailure(ctx, e); else recordFailure(ctx, e);
   saveState(ctx, null);
 }
 
@@ -630,8 +764,13 @@ function effectiveTimeOff(item, useDrafts) {
 module.exports = {
   effectiveTimeOff: effectiveTimeOff,
   isConfigured: isConfigured,
+  hasCredentials: hasCredentials,
   isDemo: isDemo,
+  settingsTeamIds: settingsTeamIds,
+  teamIdList: teamIdList,
+  GUID_RE: GUID_RE,
   start: start,
+  discover: discover,
   status: status,
   asyncFunctions: { onToken: onToken, onBatch: onBatch },
   CHAIN_LIMIT: CHAIN_LIMIT

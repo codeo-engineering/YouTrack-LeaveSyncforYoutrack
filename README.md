@@ -78,7 +78,7 @@ Microsoft Teams Shifts ──(Microsoft Graph, read-only)──► YouTrack app 
 ```
 
 1. The app signs in to Microsoft Graph with an Entra app registration (client credentials flow).
-2. It reads the time-off reasons and the approved time off of the configured Teams teams.
+2. It reads the time-off reasons and the approved time off of the selected Teams teams. Teams are chosen in Leave Management (*Find teams*) or entered as IDs in the app settings; the same leave in two teams is counted once.
 3. Each Teams user is matched to a YouTrack user by e-mail (or by a manual link).
 4. Leave is stored only for employees an administrator has added, then counted per local working day.
 5. Data refreshes when someone opens Leaves and it is older than the refresh interval (default 30 minutes), or when an administrator clicks **Sync now**.
@@ -138,14 +138,16 @@ Setup takes about 15 minutes.
 2. Add:
    - `Schedule.Read.All` – reads time off and time-off reasons from Shifts
    - `User.Read.All` – matches Teams users to YouTrack users by e-mail
-3. Click **Grant admin consent for &lt;your organization&gt;**. Both permissions must show *Granted*.
+   - `Team.ReadBasic.All` (recommended) – lists team names so you can pick the Shifts teams in YouTrack; without it, enter Team IDs by hand
+3. Click **Grant admin consent for &lt;your organization&gt;**. Every permission must show *Granted*.
 
 ### 3. Create a client secret
 1. Open **Certificates & secrets → Client secrets → + New client secret** (for example *Description:* `YouTrack`, *Expires:* 24 months).
 2. Copy the **Value** right away (not the *Secret ID*). It is shown only once.
 3. Put the expiry date in your calendar.
 
-### 4. Find your Team ID
+### 4. Team IDs (only without `Team.ReadBasic.All`)
+With `Team.ReadBasic.All` you skip this step and choose the teams in step 6. Otherwise:
 1. In Microsoft Teams open the team that uses Shifts, then **⋯ → Copy link** (older Teams: *Get link to team*).
 2. The Team ID is the value after `groupId=` up to the next `&`, for example `1a2b3c4d-1111-2222-3333-444455556666`.
 3. Don't use the `19%3A…thread.tacv2` part; it is a different identifier. Alternatively, the team's group **Object ID** in *Entra → Groups* is the Team ID.
@@ -159,13 +161,13 @@ In **Administration → Apps → Leave Sync for YouTrack → Settings**:
 | Microsoft Entra tenant ID | Directory (tenant) ID from step 1 |
 | Application (client) ID | from step 1 |
 | Client secret | secret **Value** from step 3 |
-| Teams team IDs | from step 4; separate several with commas |
+| Teams team IDs | leave empty and choose the teams in step 6, or enter the IDs from step 4 separated by commas |
 | Leave administrators group | optional; members manage leave and see the whole team. System administrators always can. |
 
 > ⚠️ **Watch out for browser autofill.** Browsers often put your e-mail address into *tenant ID* and a saved password into *Client secret*. Check every field before saving.
 
-### 6. Test the connection
-Open **Administration → Integrations → Leave Management → Teams connection** and click **Sync now**. You should see *Last sync: just now · N leave items since &lt;date&gt;*. *0 people updated* is normal until you add employees.
+### 6. Choose the teams and test the connection
+Open **Administration → Integrations → Leave Management → Teams connection**. In **Teams with Shifts**, click **Find teams**, tick the teams that hold your time off and click **Save and sync** (teams entered in the settings are already ticked). You should see *Last sync: just now · N leave items since &lt;date&gt;*. *0 people updated* is normal until you add employees.
 
 ---
 
@@ -223,10 +225,12 @@ The entitlement defaults are only a starting point; set them to your company's p
 | `AADSTS900023 … tenant identifier '<e-mail>'` | The browser autofilled your e-mail into the tenant ID field. Enter the Directory (tenant) ID and re-enter the client secret. |
 | `AADSTS7000215` / invalid client secret | The Secret ID was copied instead of the Value, a password was autofilled, or the secret expired. |
 | HTTP 401 / 403 from Microsoft Graph | Admin consent is missing, or Delegated permissions were added instead of Application permissions. |
-| HTTP 404 for a team | Wrong Team ID (for example the `19:…thread.tacv2` part), or the team has no Shifts schedule. |
+| HTTP 404 for a team | Wrong Team ID (for example the `19:…thread.tacv2` part), or the team has no Shifts schedule. **Find teams** shows which teams have one. |
+| *Find teams*: Microsoft didn't allow listing the teams | `Team.ReadBasic.All` is missing or has no admin consent. Add it, or enter the Team IDs in the settings. |
 | Old error still shown after fixing settings | It is the previous attempt. Click **Sync now** and reload. |
 | "Your leave profile is not set up yet" | The user hasn't been added on the Employees tab (applies to admins too). |
-| A person's leave is missing | Their e-mail differs between Teams and YouTrack. Link them on the Teams connection tab. |
+| A person's leave never comes (*No leave in Teams* in the Employees list) | They must be in the Shifts schedule: team owners aren't added automatically, so add them to a group in the schedule. Only **approved** time off is read. The schedule must be in a ticked team. Leave taken outside Shifts can be added as a manual adjustment. |
+| A person's leave is missing although it is in Shifts | Their e-mail differs between Teams and YouTrack. They are listed under *People in Teams not matched to YouTrack* with their leave dates; link them there. |
 | Leave marked *before tracking* | It is before *Count Teams leave from*. Pick an earlier date or include it in the balance. |
 | Leave shows as *not deducted* | The leave type isn't ticked on the Leave types tab. |
 
@@ -244,7 +248,7 @@ The entitlement defaults are only a starting point; set them to your company's p
 
 ## Privacy and permissions
 
-- Microsoft Graph access is **read-only** (`Schedule.Read.All`, `User.Read.All`, application permissions).
+- Microsoft Graph access is **read-only** (`Schedule.Read.All`, `User.Read.All`, optional `Team.ReadBasic.All`; application permissions).
 - Data is stored inside your YouTrack instance (entity extension properties on users and app global storage). Nothing is sent to third parties.
 - Access checks run on the server: employees only receive their own data; only System Administrators and members of the *Leave administrators* group can see other people's leave or change anything.
 - The client secret is stored as a secret app setting and is never returned to the browser.
@@ -316,6 +320,7 @@ Done in 1.5.1: the widgets follow the theme selected in YouTrack (not the operat
 Done in 1.6.0: dates follow the user's YouTrack date format; every date field can be typed as well as picked from a calendar.
 Done in 1.7.0: manual adjustments for a date range, with the working days filled in automatically.
 Done in 1.7.1: unmatched Teams people show how many leave items they have and their dates; links to a YouTrack login that no longer exists are re-matched by e-mail.
+Done in 1.8.0: *Find teams* lists the teams with a Shifts schedule to tick in Leave Management (Team IDs in the settings still work); the same leave in two teams counts once; employees with no leave from Teams are flagged.
 
 Planned:
 - `ADMIN_UPDATE_APP` permission for app-wide settings

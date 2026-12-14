@@ -1,6 +1,6 @@
 # Privacy Policy – Leave Sync for YouTrack
 
-**Effective date:** 2 December 2026
+**Effective date:** 14 December 2026
 
 This policy explains what data the **Leave Sync for YouTrack** app ("the app") processes, where it is stored and who it is shared with. The app is published by **Codeo Engineering** ("we", "us").
 
@@ -21,7 +21,8 @@ When an administrator connects the app to Microsoft Teams, the app reads, with r
 
 | Data | Microsoft Graph permission | Purpose |
 |---|---|---|
-| Time-off entries of the configured Teams teams: Teams user ID, start and end time, time-off reason, the note entered in Shifts, and whether a change is shared with the team | `Schedule.Read.All` | Calculating leave used and showing leave history |
+| Names and IDs of the teams in your Microsoft 365 organization, and whether each has a Shifts schedule (only when an administrator clicks *Find teams*) | `Team.ReadBasic.All` (optional), `Schedule.Read.All` | Letting administrators choose the teams whose Shifts schedules are read |
+| Time-off entries of the selected Teams teams: Teams user ID, start and end time, time-off reason, the note entered in Shifts, and whether a change is shared with the team | `Schedule.Read.All` | Calculating leave used and showing leave history |
 | Time-off reasons (for example "Vacation", "Sick") | `Schedule.Read.All` | Letting administrators choose which reasons count as annual leave |
 | Display name, e-mail address and user principal name of Teams users who appear in the schedule and are not yet matched to a YouTrack user | `User.Read.All` | Matching Teams users to YouTrack accounts by e-mail |
 

@@ -111,7 +111,9 @@ function renderEmployees(root) {
         h('td', { class: 'num' }, e.configured ? (e.upcomingDays ? LT.n(e.upcomingDays) : h('span', { class: 'muted' }, '–')) : '—'),
         h('td', { class: 'num', style: { fontWeight: 600, color: e.remainingDays < 0 ? 'var(--bad)' : '' } }, e.configured ? LT.n(e.remainingDays) : '—'),
         h('td', null, !e.configured ? h('span', { class: 'badge warn' }, 'No hire date')
-          : !e.openingConfirmed ? h('span', { class: 'badge warn', title: 'Check the carried-over balance' }, 'Check balance') : null)
+          : [!e.openingConfirmed ? h('span', { class: 'badge warn', title: 'Check the carried-over balance' }, 'Check balance') : null,
+             e.noTeamsLeave ? h('span', { class: 'badge neutral', style: { marginLeft: '4px' },
+               title: 'No time off was found in Teams for this person. Check that they are in the Shifts schedule (team owners too), that their time off is approved, and that their team is ticked under Teams connection → Teams with Shifts.' }, 'No leave in Teams') : null])
       ))))
       : h('div', { class: 'empty' }, h('div', { class: 'big' }, 'No employees yet'), 'Add people and their hire date to start.')
   );
@@ -672,19 +674,68 @@ function renderTeams(root) {
               ev.target.disabled = true; ev.target.textContent = 'Syncing…';
               try {
                 const r = await LT.syncAndWait('admin-sync', {});
-                if (r.error) LT.toast('Sync failed: ' + r.error, true); else LT.toast('Sync finished');
                 await refresh(!!S.selected);
+                const err = S.data.sync.lastSyncError;
+                if (err) LT.toast('Sync failed: ' + err.message, true);
+                else if (r.phase === 'running' || r.phase === 'paused') LT.toast('Sync is still running in the background');
+                else LT.toast('Sync finished');
               } catch (e) { LT.toast(e.message, true); ev.target.disabled = false; ev.target.textContent = 'Sync now'; }
             } }, 'Sync now'),
             h('span', { class: 'spacer' }),
             h('label', { class: 'row small' }, 'Refresh automatically when someone opens Leaves and data is older than', interval, 'min'),
             h('button', { onclick: () => act(async () => { await LT.post('admin-config-save', { syncIntervalMinutes: interval.value }); await refresh(false); }, 'Saved') }, 'Save')))
-      : h('div', null,
+      : s.hasCredentials
+        ? h('p', null, 'Connected to Microsoft, but no team is selected yet. Choose the teams that use Shifts under ', h('b', null, 'Teams with Shifts'), ' below.')
+        : h('div', null,
           h('p', null, 'Not connected. Fill in these values under ', h('b', null, 'Administration → Apps → Leave Sync for YouTrack → Settings'), ':'),
           h('ul', { class: 'small' },
-            h('li', null, 'Microsoft Entra tenant ID, Application (client) ID and Client secret of an app registration with the ', h('b', null, 'Schedule.Read.All'), ' and ', h('b', null, 'User.Read.All'), ' application permissions (admin consent granted).'),
-            h('li', null, 'The Teams team ID whose Shifts schedule holds the time off.'),
+            h('li', null, 'Microsoft Entra tenant ID, Application (client) ID and Client secret of an app registration with the ', h('b', null, 'Schedule.Read.All'), ', ', h('b', null, 'User.Read.All'), ' and ', h('b', null, 'Team.ReadBasic.All'), ' application permissions (admin consent granted).'),
+            h('li', null, 'Then choose the teams that use Shifts under ', h('b', null, 'Teams with Shifts'), ' below (or enter their Team IDs in the settings).'),
             h('li', null, 'Optionally a "Leave administrators" group – System admins always have access.')))
+  );
+
+  // ---- teams whose Shifts schedules are read ----
+  const fromSettings = (s.teamsFromSettings || []).map(id => id.toLowerCase());
+  const selected = new Set(s.selectedTeams || []);
+  const found = s.discoveredTeams || [];
+  const teamRows = found.map(t => ({ id: t.id, name: t.name, shifts: t.shifts }));
+  (s.selectedTeams || []).concat(s.teamsFromSettings || []).forEach(id => {
+    if (!teamRows.some(t => t.id.toLowerCase() === id.toLowerCase())) teamRows.push({ id, name: null, shifts: undefined });
+  });
+  const teamChecks = {};
+  const teamsCard = h('div', { class: 'card' },
+    h('h2', null, 'Teams with Shifts'),
+    h('p', { class: 'small muted' }, 'Leave is read from the Shifts schedules of the teams ticked here. ',
+      h('b', null, 'Find teams'), ' lists the teams in your Microsoft 365 organization and shows which have a Shifts schedule (needs the Team.ReadBasic.All application permission).'),
+    s.discoverError ? h('div', { class: 'notice bad', style: { margin: '8px 0' } }, s.discoverError.message) : null,
+    teamRows.length ? h('table', null, h('tbody', null, teamRows.map(t => {
+      const inSettings = fromSettings.includes(t.id.toLowerCase());
+      const cb = h('input', { type: 'checkbox', checked: inSettings || selected.has(t.id), disabled: inSettings || t.shifts === false, 'aria-label': 'Read ' + (t.name || t.id) });
+      if (!inSettings) teamChecks[t.id] = cb;
+      return h('tr', null,
+        h('td', { style: { width: '28px' } }, cb),
+        h('td', null, t.name || h('span', { class: 'muted' }, 'Team'), h('div', { class: 'small muted' }, t.id)),
+        h('td', { class: 'small' },
+          inSettings ? h('span', { class: 'badge neutral', title: 'Entered under Teams team IDs in the app settings' }, 'From app settings') : null, ' ',
+          t.shifts === true ? h('span', { class: 'badge accent' }, 'Shifts') : t.shifts === false ? h('span', { class: 'muted' }, 'No Shifts schedule') : t.shifts === null ? h('span', { class: 'muted', title: 'The schedule couldn\'t be checked' }, 'Not checked') : null));
+    }))) : h('p', { class: 'muted small' }, 'No teams yet. Click Find teams.'),
+    h('div', { class: 'row', style: { marginTop: '10px' } },
+      h('button', { onclick: async (ev) => {
+        ev.target.disabled = true; ev.target.textContent = 'Finding teams…';
+        try {
+          const r = await LT.syncAndWait('admin-teams-discover', {}, 'admin-teams-discover');
+          if (r.phase === 'running' && r.mode === 'sync') LT.toast('A sync is running – try again in a moment', true);
+          await refresh(false);
+        } catch (e) { LT.toast(e.message, true); ev.target.disabled = false; ev.target.textContent = 'Find teams'; }
+      } }, 'Find teams'),
+      Object.keys(teamChecks).length ? h('button', { class: 'primary', onclick: () => act(async () => {
+        const ids = Object.keys(teamChecks).filter(id => teamChecks[id].checked);
+        await LT.post('admin-teams-select', { teamIds: ids });
+        await LT.syncAndWait('admin-sync', {});
+        await refresh(!!S.selected);
+      }, 'Teams saved – leave re-read') }, 'Save and sync') : null,
+      h('span', { class: 'spacer' }),
+      s.discoveredAt ? h('span', { class: 'small muted' }, 'Teams checked ' + LT.ago(s.discoveredAt)) : null)
   );
 
   const users = S.users;
@@ -712,7 +763,7 @@ function renderTeams(root) {
       h('td', null, nameOf(S.data.userMap[id])), h('td', { class: 'small muted' }, S.data.userMap[id]),
       h('td', null, h('button', { class: 'link', onclick: () => act(async () => { await LT.post('admin-map-user', { aadId: id, login: null }); await refresh(false); }, 'Unlinked') }, 'Unlink'))))))) : null;
 
-  root.appendChild(h('div', { class: 'stack', style: { maxWidth: '900px' } }, statusCard, unmatchedCard, mapCard));
+  root.appendChild(h('div', { class: 'stack', style: { maxWidth: '900px' } }, statusCard, teamsCard, unmatchedCard, mapCard));
   if (!users && unmatched.length) loadUsers().then(() => { if (S.tab === 'teams') render(); }).catch(() => {});
 }
 

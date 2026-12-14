@@ -52,6 +52,16 @@ function graphGet(url) {
   const params = new URLSearchParams(qs || '');
   const fault = graphFaults.find(f => f.times > 0 && f.url.test(p));
   if (fault) { fault.times--; return { status: fault.status, body: { error: { code: 'TooManyRequests', message: 'Throttled. Try later.' } } }; }
+  if (p === '/teams') {
+    if (graphData.teamsListStatus) return { status: graphData.teamsListStatus, body: { error: { code: 'Authorization_RequestDenied', message: 'Insufficient privileges to complete the operation.' } } };
+    const all = graphData.teams || [];
+    const skip = +(params.get('$skiptoken') || 0), size = 2;
+    const body = { value: all.slice(skip, skip + size) };
+    if (skip + size < all.length) body['@odata.nextLink'] = 'https://graph.microsoft.com/v1.0/teams?$select=id,displayName&$skiptoken=' + (skip + size);
+    return { status: 200, body };
+  }
+  const sm = /^\/teams\/([^/]+)\/schedule$/.exec(p);
+  if (sm) return (graphData.shiftsTeams || []).includes(decodeURIComponent(sm[1])) ? { status: 200, body: { id: sm[1], enabled: true } } : { status: 404, body: { error: { code: 'NotFound', message: 'Schedule not found.' } } };
   if (p.endsWith('/timeOffReasons')) return { status: 200, body: { value: graphData.reasons } };
   if (p.endsWith('/timesOff')) {
     const skip = +(params.get('$skiptoken') || 0);
@@ -530,6 +540,71 @@ t('unmatched people show how many leave items they have and when', () => {
   const s1 = st.unmatched.find(u => u.aadId === 'aad-stranger');
   assert.ok(s1, JSON.stringify(st.unmatched));
   assert.ok(s1.items >= 1 && /^\d{4}-\d{2}-\d{2}$/.test(s1.first) && s1.last >= s1.first, JSON.stringify(s1));
+});
+
+t('Find teams lists the teams and which have a Shifts schedule', () => {
+  graphData.teams = [
+    { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', displayName: 'Office Schedule' },
+    { id: 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee', displayName: 'Sales Team' },
+    { id: 'cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee', displayName: 'Intern Team' }
+  ];
+  graphData.shiftsTeams = ['aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 'cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee'];
+  assert.strictEqual(call(ayse, 'POST', 'admin-teams-discover').code, 403, 'admins only');
+  const r = call(admin, 'POST', 'admin-teams-discover');
+  assert.strictEqual(r.code, 202, JSON.stringify(r.body));
+  const st = call(admin, 'GET', 'admin-state').body.sync;
+  assert.strictEqual(st.discoverError, null);
+  assert.deepStrictEqual(st.discoveredTeams.map(t => [t.name, t.shifts]), [['Intern Team', true], ['Office Schedule', true], ['Sales Team', false]]);
+  assert.deepStrictEqual(st.teamsFromSettings, ['aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee']);
+  assert.ok(!globalStorage.extensionProperties.leaveSync, 'state cleared');
+  assert.ok(!JSON.stringify(globalStorage.extensionProperties).includes('"tok"'), 'token never stored');
+});
+
+t('chosen teams are read together with the settings; the same leave in two teams counts once', () => {
+  assert.strictEqual(call(admin, 'POST', 'admin-teams-select', { body: { teamIds: ['not-a-guid'] } }).code, 400);
+  const r = call(admin, 'POST', 'admin-teams-select', { body: { teamIds: ['cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee'] } });
+  assert.strictEqual(r.code, 200, JSON.stringify(r.body));
+  const before = graphCalls.length;
+  call(admin, 'POST', 'admin-sync');
+  const batches = graphCalls.slice(before).filter(c => c[1].endsWith('/$batch')).map(c => c[2]).join(' ');
+  assert.ok(batches.includes('/teams/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/schedule/timesOff'));
+  assert.ok(batches.includes('/teams/cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee/schedule/timesOff'));
+  const st = call(admin, 'GET', 'sync-status').body;
+  // The mock returns the same time off for every team: it must not be counted twice.
+  const unique = new Set(graphData.timesOff.filter(x => !x.isStagedForDeletion).map(x => x.userId + (x.draftTimeOff || x.sharedTimeOff).startDateTime)).size;
+  assert.strictEqual(st.lastSyncSummary.items, unique, JSON.stringify(st.lastSyncSummary));
+  const ids = JSON.parse(ayse.extensionProperties.leaveRecords).map(x => x.id);
+  assert.strictEqual(ids.length, new Set(ids).size, 'no duplicate records');
+});
+
+t('teams chosen in the app are enough without Team IDs in the settings', () => {
+  const saved = settings.teamIds;
+  settings.teamIds = '';
+  const r = call(admin, 'POST', 'admin-sync');
+  assert.strictEqual(r.code, 202, JSON.stringify(r.body));
+  assert.strictEqual(call(admin, 'GET', 'sync-status').body.lastSyncError, null);
+  call(admin, 'POST', 'admin-teams-select', { body: { teamIds: [] } });
+  const st = call(admin, 'GET', 'admin-state').body.sync;
+  assert.strictEqual(st.configured, false, 'no team at all → not configured');
+  settings.teamIds = saved;
+});
+
+t('Find teams without the Team.ReadBasic.All permission explains what to do', () => {
+  graphData.teamsListStatus = 403;
+  call(admin, 'POST', 'admin-teams-discover');
+  graphData.teamsListStatus = 0;
+  const st = call(admin, 'GET', 'admin-state').body.sync;
+  assert.ok(/Team\.ReadBasic\.All/.test(st.discoverError.message), st.discoverError.message);
+  assert.strictEqual(st.lastSyncError, null, 'the leave sync is not affected');
+});
+
+t('employees with no leave from Teams are flagged', () => {
+  mkUser('quiet', 'Quiet Person', 'quiet@example.com');
+  call(admin, 'POST', 'admin-employee-save', { body: { login: 'quiet', hireDate: '2022-02-01' } });
+  call(admin, 'POST', 'admin-sync');
+  const emps = call(admin, 'GET', 'admin-state').body.employees;
+  assert.strictEqual(emps.find(e => e.login === 'quiet').noTeamsLeave, true);
+  assert.strictEqual(emps.find(e => e.login === 'ayse').noTeamsLeave, false);
 });
 
 console.log('\n' + passed + ' passed');

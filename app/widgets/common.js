@@ -272,14 +272,14 @@
    * In demo mode the refresh finishes inside the request (phase 'done').
    * Resolves to the last status, with ran = true when a refresh actually took place.
    */
-  LT.syncAndWait = async function (path, body) {
+  LT.syncAndWait = async function (path, body, resumePath) {
     const busy = function (p) { return p === 'started' || p === 'resumed' || p === 'running'; };
     let r = await LT.post(path, body);
     const ran = busy(r && r.phase) || (r && (r.phase === 'paused' || r.phase === 'done'));
     const until = Date.now() + 3 * 60000;
     let resumes = 0;
     while (r && Date.now() < until) {
-      if (r.phase === 'paused' && resumes < 20) { resumes++; r = await LT.post('sync', {}); continue; }
+      if (r.phase === 'paused' && resumes < 20) { resumes++; r = await LT.post(resumePath || 'sync', {}); continue; }
       if (!busy(r.phase)) break;
       await new Promise(function (res) { setTimeout(res, 2000); });
       r = await LT.get('sync-status');

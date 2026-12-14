@@ -135,4 +135,12 @@ function graph(cfg, today, employees) {
   };
 }
 
-module.exports = { TEAM_ID: TEAM_ID, VACATION_ID: 'demo-vacation', graph: graph, isDemoId: isDemoId };
+/** Teams shown by "Find teams" in demo mode. */
+function teams() {
+  return [
+    { id: TEAM_ID, name: 'Demo team', shifts: true },
+    { id: 'demo-team-no-shifts', name: 'Demo project team', shifts: false }
+  ];
+}
+
+module.exports = { TEAM_ID: TEAM_ID, VACATION_ID: 'demo-vacation', graph: graph, isDemoId: isDemoId, teams: teams };

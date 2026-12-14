@@ -88,17 +88,26 @@ function userInfo(u) {
 
 function syncStatus(ctx, cfg) {
   const st = teams.status(ctx, cfg, true);
+  const fromSettings = teams.settingsTeamIds(ctx.settings);
   return {
-    configured: teams.isConfigured(ctx.settings),
+    configured: teams.isConfigured(ctx.settings, cfg),
+    hasCredentials: teams.hasCredentials(ctx.settings),
     demo: st.demo,
     phase: st.phase,
+    mode: st.mode,
     startedAt: st.startedAt,
     progress: st.progress || null,
     lastSyncAt: cfg.lastSyncAt || null,
     lastSyncError: cfg.lastSyncError || null,
     lastSyncSummary: cfg.lastSyncSummary || null,
     intervalMinutes: cfg.syncIntervalMinutes,
-    useDrafts: cfg.useDrafts !== false
+    useDrafts: cfg.useDrafts !== false,
+    // Teams: IDs from the app settings, teams chosen in Leave Management, and the last "Find teams" result
+    teamsFromSettings: fromSettings,
+    selectedTeams: (cfg.teamIds || []).slice(),
+    discoveredTeams: cfg.discoveredTeams || null,
+    discoveredAt: cfg.discoveredAt || null,
+    discoverError: cfg.discoverError || null
   };
 }
 
@@ -132,7 +141,8 @@ function reasonList(cfg, ctx) {
 
 function employeeSummary(ctx, u, cfg, today) {
   const profile = store.getProfile(u);
-  const b = engine.computeBalance(profile, recordsOf(ctx, u), cfg, today);
+  const recs = recordsOf(ctx, u);
+  const b = engine.computeBalance(profile, recs, cfg, today);
   const info = userInfo(u);
   if (!b.configured) return Object.assign(info, { configured: false });
   return Object.assign(info, {
@@ -150,7 +160,10 @@ function employeeSummary(ctx, u, cfg, today) {
     remainingDays: b.current ? b.current.remainingDays : 0,
     openingIsAuto: b.openingIsAuto,
     openingConfirmed: b.openingConfirmed,
-    nextAnniversary: b.nextAnniversary
+    nextAnniversary: b.nextAnniversary,
+    // Teams has been read but has no time off for this person: usually not in the Shifts
+    // schedule, leave not approved, or the schedule is in a team that isn't selected.
+    noTeamsLeave: !!cfg.lastSyncAt && !cfg.lastSyncError && recs.length === 0
   });
 }
 
@@ -510,6 +523,40 @@ function adminConfigSave(ctx) {
   return { ok: true };
 }
 
+/** Finds the teams in Microsoft 365 that have a Shifts schedule (runs in the background). */
+function adminTeamsDiscover(ctx) {
+  requireAdmin(ctx);
+  const result = teams.discover(ctx);
+  if (result.phase === 'not-configured') throw new HttpError(409, 'Enter the tenant ID, client ID and client secret in the app settings first.');
+  if (result.phase === 'started' || result.phase === 'resumed' || result.phase === 'running') ctx.response.code = 202;
+  const cfg = store.getConfig(ctx);
+  return Object.assign({}, teams.status(ctx, cfg, true), { phase: result.phase, discoverError: cfg.discoverError || null });
+}
+
+/** Saves which teams are read, in addition to the Team IDs in the app settings. */
+function adminTeamsSelect(ctx) {
+  requireAdmin(ctx);
+  const b = body(ctx);
+  if (!Array.isArray(b.teamIds)) throw new HttpError(400, 'teamIds must be a list');
+  const ids = [];
+  b.teamIds.forEach(function (id) {
+    id = String(id || '').trim();
+    if (!id) return;
+    if (!teams.GUID_RE.test(id) && !demo.isDemoId(id)) throw new HttpError(400, 'A team ID is not valid');
+    if (ids.indexOf(id) === -1) ids.push(id);
+  });
+  if (ids.length + teams.settingsTeamIds(ctx.settings).length > 20) throw new HttpError(400, 'Up to 20 teams are supported');
+  const cfg = store.getConfig(ctx);
+  const before = (cfg.teamIds || []).slice();
+  cfg.teamIds = ids;
+  cfg.lastSyncAt = null; // read the new set of teams at the next sync
+  store.saveConfig(ctx, cfg);
+  const names = {};
+  (cfg.discoveredTeams || []).forEach(function (t) { names[t.id] = t.name; });
+  store.audit(ctx, 'Teams selected', null, { teams: ids.map(function (id) { return names[id] || id; }), before: before.map(function (id) { return names[id] || id; }) });
+  return { selectedTeams: ids };
+}
+
 function adminMapUser(ctx) {
   requireAdmin(ctx);
   const b = body(ctx);
@@ -555,7 +602,9 @@ exports.httpHandler = {
     endpoint('POST', 'admin-config-save', adminConfigSave),
     endpoint('POST', 'admin-map-user', adminMapUser),
     endpoint('POST', 'admin-record-override', adminRecordOverride),
-    endpoint('POST', 'admin-sync', adminSync)
+    endpoint('POST', 'admin-sync', adminSync),
+    endpoint('POST', 'admin-teams-discover', adminTeamsDiscover),
+    endpoint('POST', 'admin-teams-select', adminTeamsSelect)
   ],
   // Responses of the asynchronous Microsoft requests scheduled by teams-sync.js.
   asyncFunctions: {

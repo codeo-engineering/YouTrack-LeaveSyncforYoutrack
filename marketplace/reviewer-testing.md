@@ -22,7 +22,7 @@ For every employee you add, the app generates sample Teams Shifts time off relat
 
 The data is shaped exactly like Microsoft Graph responses and goes through the same sync, matching and calculation code as real data. Only the HTTP transport is replaced: no request leaves YouTrack.
 
-**Teams connection** also lists two Teams people who can't be matched, so **Link** and **Unlink** can be tested. *Vacation* starts as annual leave; you can change this on **Leave types**.
+**Teams connection** also lists two Teams people who can't be matched, so **Link** and **Unlink** can be tested. **Find teams** in the *Teams with Shifts* card lists a demo team with a Shifts schedule and one without. *Vacation* starts as annual leave; you can change this on **Leave types**.
 
 The asynchronous Microsoft requests (`onToken`, `onBatch` in `app/teams-sync.js`) only run with a real tenant (options below). Their logic is covered by `test/api.test.js`, which simulates YouTrack's async chain limits.
 
@@ -35,13 +35,14 @@ Microsoft offers a one-month free trial of Microsoft 365 Business Basic, Standar
 3. **Create a team.** In Teams (web or desktop) create a team and add the test users as members.
 4. **Create a Shifts schedule.** Open the **Shifts** app in Teams, select the team, create a schedule and choose a time zone.
 5. **Add time off.** In the schedule, add a few time-off entries for the members. Include a multi-day entry, a partial day and an entry on a public holiday. Then click **Share with team**. Time-off reasons such as *Vacation* and *Sick* are available by default.
-6. **Register the app.** In the Microsoft Entra admin center create an app registration with the application permissions `Schedule.Read.All` and `User.Read.All` and grant admin consent. The app's Getting Started guide (Part 1, steps 1–4) describes each click.
+6. **Register the app.** In the Microsoft Entra admin center create an app registration with the application permissions `Schedule.Read.All`, `User.Read.All` and `Team.ReadBasic.All` and grant admin consent. The app's Getting Started guide (Part 1, steps 1–3) describes each click.
 7. **Connect YouTrack.**
-   1. Install the app and open **Administration → Apps → Leave Sync for YouTrack → Settings**. Enter the tenant ID, client ID, client secret and Team ID, then save. The Team ID is the `groupId` value in the team's *Copy link*.
-   2. Create YouTrack users whose e-mail addresses match the test users. You can also skip this and link the people manually in step 4.
-   3. In **Administration → Integrations → Leave Management**, add the users on the **Employees** tab with hire dates, then click **Sync now** on **Teams connection**.
-   4. If you skipped step 2, open **Teams connection → People in Teams not matched to YouTrack**, click **Link** for each person, then **Sync now** again.
-   5. Open **Leaves** in the main menu as each user.
+   1. Install the app and open **Administration → Apps → Leave Sync for YouTrack → Settings**. Enter the tenant ID, client ID and client secret, then save. Leave *Teams team IDs* empty.
+   2. In **Administration → Integrations → Leave Management → Teams connection**, click **Find teams** in the *Teams with Shifts* card. Tick the team with the Shifts schedule and click **Save and sync**.
+   3. Create YouTrack users whose e-mail addresses match the test users. You can also skip this and link the people manually in step 5.
+   4. In **Administration → Integrations → Leave Management**, add the users on the **Employees** tab with hire dates, then click **Sync now** on **Teams connection**.
+   5. If you skipped step 3, open **Teams connection → People in Teams not matched to YouTrack**, click **Link** for each person, then **Sync now** again.
+   6. Open **Leaves** in the main menu as each user.
 
 ## Option 2: Microsoft 365 Developer Program sandbox
 
@@ -72,6 +73,9 @@ node test/shot-server.js            # or DEMO=1 node test/shot-server.js for dem
 | Shorten a time off in Shifts **without** sharing, then **Sync now** | New length counts; marked *not shared in Teams* |
 | Delete a time off in Shifts and share, then **Sync now** | It disappears from the history |
 | Wrong client secret in settings, then **Sync now** | Clear error with the Microsoft error code (for example AADSTS7000215) |
-| Team ID of a team without Shifts | Error that names the Team ID setting and Shifts |
+| **Find teams** | All teams are listed; teams without a schedule show *No Shifts schedule* and can't be ticked |
+| Remove the `Team.ReadBasic.All` permission, then **Find teams** | Clear message naming the permission; the leave sync keeps working |
+| A member of the team who has no time off in Shifts, added as an employee | *No leave in Teams* label in the Employees list |
+| Team ID of a team without Shifts in the app settings | Error that names the Team ID setting and Shifts |
 
 Questions: [info@codeo.com.tr](mailto:info@codeo.com.tr)

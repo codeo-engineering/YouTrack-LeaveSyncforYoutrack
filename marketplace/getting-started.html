@@ -6,7 +6,7 @@
 <ul>
   <li>YouTrack 2026.2 or later, and an administrator account (permission to install apps).</li>
   <li>A Microsoft 365 administrator who can register an app and grant admin consent (<b>Global Administrator</b> or <b>Privileged Role Administrator</b>).</li>
-  <li>A team in Microsoft Teams that uses <b>Shifts</b> for time-off requests.</li>
+  <li>One or more teams in Microsoft Teams that use <b>Shifts</b> for time-off requests.</li>
   <li>For each employee: hire date, optional birth date, and how many leave days they have left today.</li>
 </ul>
 
@@ -42,14 +42,15 @@
   <li>In the app's left menu, under <b>Manage</b>, open <b>API permissions</b>.</li>
   <li>Click <b>+ Add a permission → Microsoft Graph → Application permissions</b>.<br>
     Choose <b>Application permissions</b>, not <i>Delegated permissions</i>. The app reads data in the background, without a signed-in user.</li>
-  <li>Search for and select both permissions:
+  <li>Search for and select these permissions:
     <ul>
       <li><code>Schedule.Read.All</code>: reads time off and time-off reasons from Shifts.</li>
       <li><code>User.Read.All</code>: matches Teams users to YouTrack users by e-mail.</li>
+      <li><code>Team.ReadBasic.All</code> (recommended): lists the teams' names so you can pick the teams that use Shifts in YouTrack (Step 5). Without it, you enter the Team IDs by hand.</li>
     </ul>
   </li>
   <li>Click <b>Add permissions</b>.</li>
-  <li>Click <b>Grant admin consent for &lt;your organization&gt;</b> and confirm with <b>Yes</b>. Both permissions must show a green check and <i>Granted for &lt;your organization&gt;</i>. You can keep the default <code>User.Read</code> (Delegated) permission.</li>
+  <li>Click <b>Grant admin consent for &lt;your organization&gt;</b> and confirm with <b>Yes</b>. Each permission must show a green check and <i>Granted for &lt;your organization&gt;</i>. You can keep the default <code>User.Read</code> (Delegated) permission.</li>
 </ol>
 
 <p><b>Step 3. Create a client secret</b></p>
@@ -65,23 +66,7 @@
   <li>Add the expiry date to your calendar. Before it expires, create a new secret and update the app settings in YouTrack.</li>
 </ol>
 
-<p><b>Step 4. Find your Team ID</b></p>
-<ol>
-  <li>In Microsoft Teams, open the team that uses Shifts. To check which team that is, open the <b>Shifts</b> app: it shows the team whose schedule you are viewing.</li>
-  <li>Open the team's <b>⋯</b> menu (next to the team name, or at the top right of the team page). Select <b>Copy link</b> (in older Teams: <b>Get link to team</b>) and click <b>Copy</b>.</li>
-  <li>Paste the link somewhere. The Team ID is the value after <code>groupId=</code>, up to the next <code>&amp;</code>. For example, in<br>
-    <code>…/conversations?groupId=1a2b3c4d-1111-2222-3333-444455556666&amp;tenantId=…</code><br>
-    the Team ID is <code>1a2b3c4d-1111-2222-3333-444455556666</code>.
-    <ul>
-      <li>Don't use the <code>19%3A…thread.tacv2</code> part of the link. It is a different identifier.</li>
-      <li>The <code>tenantId</code> in the link must match the Directory (tenant) ID from Step 1.</li>
-    </ul>
-  </li>
-  <li>Alternative: in <b>Entra → Groups → All groups</b>, open the team's group. Its <b>Object ID</b> is the Team ID.</li>
-  <li>If you use Shifts in more than one team, collect each Team ID.</li>
-</ol>
-
-<p><b>Step 5. Enter the connection in YouTrack</b></p>
+<p><b>Step 4. Enter the connection in YouTrack</b></p>
 <ol>
   <li>In YouTrack, go to <b>Administration → Apps</b> and select <b>Leave Sync for YouTrack</b>. Check that the <b>Active</b> toggle is on.</li>
   <li>Open the <b>Settings</b> tab:
@@ -90,7 +75,7 @@
       <li><b>Microsoft Entra tenant ID:</b> the Directory (tenant) ID from Step 1.</li>
       <li><b>Application (client) ID:</b> from Step 1.</li>
       <li><b>Client secret:</b> the secret Value from Step 3.</li>
-      <li><b>Teams team IDs:</b> from Step 4. Separate several IDs with commas.</li>
+      <li><b>Teams team IDs:</b> leave empty. You choose the teams in the next step. Fill it in only if you don't grant <code>Team.ReadBasic.All</code> (see <i>Entering Team IDs by hand</i> below).</li>
       <li><b>Leave administrators group</b> (optional): members can manage employees and see everyone's leave. System administrators always can.</li>
     </ul>
   </li>
@@ -101,6 +86,23 @@
       <li><b>Leave Management</b> under <b>Administration → Integrations</b>, for administrators.</li>
     </ul>
   </li>
+</ol>
+
+<p><b>Step 5. Choose the teams that use Shifts</b></p>
+<ol>
+  <li>Open <b>Administration → Integrations → Leave Management → Teams connection</b>.</li>
+  <li>In the <b>Teams with Shifts</b> card, click <b>Find teams</b>. Every team in your organization is listed; the ones with a Shifts schedule are marked <b>Shifts</b>.</li>
+  <li>Tick the teams whose Shifts schedule holds your time off and click <b>Save and sync</b>. Most companies tick one team. If the same leave appears in two ticked teams, it is counted once.</li>
+</ol>
+<p><i>Entering Team IDs by hand</i> (only without <code>Team.ReadBasic.All</code>):</p>
+<ol>
+  <li>In Microsoft Teams, open the team that uses Shifts. To check which team that is, open the <b>Shifts</b> app: it shows the team whose schedule you are viewing.</li>
+  <li>Open the team's <b>⋯</b> menu and select <b>Copy link</b> (in older Teams: <b>Get link to team</b>).</li>
+  <li>The Team ID is the value after <code>groupId=</code>, up to the next <code>&amp;</code>. For example, in<br>
+    <code>…/conversations?groupId=1a2b3c4d-1111-2222-3333-444455556666&amp;tenantId=…</code><br>
+    the Team ID is <code>1a2b3c4d-1111-2222-3333-444455556666</code>. Don't use the <code>19%3A…thread.tacv2</code> part of the link.</li>
+  <li>Alternative: in <b>Entra → Groups → All groups</b>, open the team's group. Its <b>Object ID</b> is the Team ID.</li>
+  <li>Enter the IDs under <b>Teams team IDs</b> in the app settings, separated by commas. Teams entered there are always read and show <i>From app settings</i> in the Teams with Shifts card.</li>
 </ol>
 
 <p><b>Step 6. Test the connection</b></p>
@@ -230,6 +232,7 @@
   <li><b>Entitlement rules:</b> days of annual leave by years of service, plus an optional minimum for young and older employees (needs a birth date).</li>
   <li><b>Teams connection:</b>
     <ul>
+      <li><b>Teams with Shifts:</b> <b>Find teams</b> lists your teams and shows which have a Shifts schedule. Leave is read from the ticked teams and from the Team IDs in the app settings.</li>
       <li><b>Sync now</b>, and the automatic refresh interval. Data is refreshed when someone opens Leaves and it is older than the interval.</li>
       <li><b>Count changes made in the Shifts schedule right away:</b> on by default. When it is off, only what employees see in Teams counts.</li>
       <li>Linking people whose e-mail differs between Teams and YouTrack.</li>
@@ -246,13 +249,22 @@
 
 <h3>Troubleshooting</h3>
 <ul>
-  <li><b><code>AADSTS900023</code> … tenant identifier '&lt;e-mail&gt;'</b>: the browser autofilled your e-mail into the tenant ID field. Enter the Directory (tenant) ID and re-enter the client secret (Step 5).</li>
+  <li><b><code>AADSTS900023</code> … tenant identifier '&lt;e-mail&gt;'</b>: the browser autofilled your e-mail into the tenant ID field. Enter the Directory (tenant) ID and re-enter the client secret (Step 4).</li>
   <li><b><code>AADSTS7000215</code> / invalid client secret</b>: the Secret ID was copied instead of the Value, a password was autofilled, or the secret expired. Paste the Value again, or create a new secret.</li>
   <li><b>HTTP 401 / 403 from Microsoft Graph</b>: admin consent is missing, or Delegated permissions were added instead of Application permissions (Step 2).</li>
-  <li><b>HTTP 404 for a team</b>: wrong Team ID (for example, the <code>19:…thread.tacv2</code> part was used), or the team has no Shifts schedule (Step 4).</li>
+  <li><b>HTTP 404 for a team</b>: wrong Team ID (for example, the <code>19:…thread.tacv2</code> part was used), or the team has no Shifts schedule. Use <b>Find teams</b> to see which teams have one (Step 5).</li>
+  <li><b>Find teams says Microsoft didn't allow listing the teams</b>: <code>Team.ReadBasic.All</code> is missing or has no admin consent (Step 2). Add it, or enter the Team IDs by hand (Step 5).</li>
   <li><b>The error is still shown after fixing the settings</b>: it is the result of the previous attempt. Click <b>Sync now</b> and reload.</li>
   <li><b>"Your leave profile is not set up yet"</b>: the user hasn't been added on the Employees tab. This applies to admins too.</li>
-  <li><b>A person's leave is missing</b>: their e-mail differs between Teams and YouTrack. Link them on the Teams connection tab.</li>
+  <li><b>A person's leave never comes</b> (the Employees list shows <i>No leave in Teams</i>):
+    <ul>
+      <li>They must be a member of the Shifts schedule. Team owners and managers are not added automatically: in Shifts, add them to a group in the schedule.</li>
+      <li>Only <b>approved</b> time off is read. Pending or declined requests don't count.</li>
+      <li>The schedule that holds their leave must be in a ticked team (Teams connection → Teams with Shifts).</li>
+      <li>Leave taken outside Shifts can be added as a manual adjustment.</li>
+    </ul>
+  </li>
+  <li><b>A person's leave is missing although it is in Shifts</b>: their e-mail differs between Teams and YouTrack. They are listed under <i>People in Teams not matched to YouTrack</i> with their leave dates; link them there.</li>
   <li><b>Leave marked "before tracking"</b>: it is before the <i>Count Teams leave from</i> date. Pick an earlier date, or include that leave in the balance.</li>
   <li><b>Leave shows as "not deducted"</b>: the leave type isn't ticked on the Leave types tab.</li>
 </ul>

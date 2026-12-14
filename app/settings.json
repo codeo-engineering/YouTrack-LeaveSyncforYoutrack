@@ -32,7 +32,7 @@
     "teamIds": {
       "type": "string",
       "title": "Teams team IDs",
-      "description": "ID of the team(s) whose Shifts schedule holds the time off. Separate several IDs with commas.",
+      "description": "Optional. Easier: choose the teams under Leave Management → Teams connection → Teams with Shifts. Or enter the ID of each team whose Shifts schedule holds the time off (the groupId in the team link), separated by commas.",
       "x-scope": "GLOBAL"
     },
     "adminGroup": {
