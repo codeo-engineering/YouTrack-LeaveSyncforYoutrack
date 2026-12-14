@@ -708,7 +708,7 @@ function renderTeams(root) {
   // Collapsed when teams are already chosen; open when nothing is chosen yet or there is something to fix.
   const open = S.teamsOpen != null ? S.teamsOpen : (!active.length || !!s.discoverError);
   const hiddenNoShifts = teamRows.filter(t => t.shifts === false && !isActive(t));
-  const listed = ( S.teamsShowAll ? teamRows : teamRows.filter(t => !(t.shifts === false && !isActive(t)));
+  const listed = S.teamsShowAll ? teamRows.slice() : teamRows.filter(t => !(t.shifts === false && !isActive(t)));
   listed.sort((x, y) => isActive(y) - isActive(x)); // ticked teams first
   const teamLabel = t => t.name || t.id.slice(0, 8) + '…';
   const teamsCard = h('div', { class: 'card' },
