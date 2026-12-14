@@ -514,4 +514,22 @@ t('adjustment with a date range keeps the end date; bad ranges are refused', () 
   assert.ok(adj && adj.to === '2026-10-21', 'employee sees the range');
 });
 
+t('a link to a YouTrack login that no longer exists is dropped and the person is matched again', () => {
+  const cfg = JSON.parse(globalStorage.extensionProperties.leaveConfig);
+  cfg.userMap['aad-ayse'] = 'ayse.old-login';
+  globalStorage.extensionProperties.leaveConfig = JSON.stringify(cfg);
+  call(admin, 'POST', 'admin-sync');
+  const after = JSON.parse(globalStorage.extensionProperties.leaveConfig);
+  assert.strictEqual(after.userMap['aad-ayse'], 'ayse', 'matched again by e-mail');
+  assert.ok(JSON.parse(ayse.extensionProperties.leaveRecords).some(r => !r.demo), 'her leave is back');
+});
+
+t('unmatched people show how many leave items they have and when', () => {
+  call(admin, 'POST', 'admin-sync');
+  const st = call(admin, 'GET', 'admin-state').body;
+  const s1 = st.unmatched.find(u => u.aadId === 'aad-stranger');
+  assert.ok(s1, JSON.stringify(st.unmatched));
+  assert.ok(s1.items >= 1 && /^\d{4}-\d{2}-\d{2}$/.test(s1.first) && s1.last >= s1.first, JSON.stringify(s1));
+});
+
 console.log('\n' + passed + ' passed');

@@ -691,12 +691,13 @@ function renderTeams(root) {
   const unmatched = S.data.unmatched;
   const unmatchedCard = h('div', { class: 'card' },
     h('h2', null, 'People in Teams not matched to YouTrack'),
-    h('p', { class: 'small muted' }, 'People are matched by e-mail. If an address differs, link them here.'),
+    h('p', { class: 'small muted' }, 'People are matched by e-mail. If an address differs, link them here. "Unknown" means Microsoft returned no details for the account (often a deleted, recreated or guest account): use the leave dates below each one to recognise the person.'),
     unmatched.length ? h('table', null, h('tbody', null, unmatched.map(u => {
       const sel = h('select', null, h('option', { value: '' }, users ? 'Choose YouTrack user…' : 'Loading users…'),
         (users || []).map(x => h('option', { value: x.login }, x.name + (x.email ? ' (' + x.email + ')' : ''))));
       return h('tr', null,
-        h('td', null, u.name || 'Unknown', h('div', { class: 'small muted' }, u.email || u.aadId)),
+        h('td', null, u.name || 'Unknown', h('div', { class: 'small muted' }, u.email || u.aadId),
+          u.items ? h('div', { class: 'small muted' }, u.items + (u.items === 1 ? ' leave item' : ' leave items') + ' in Teams · ' + LT.range(u.first, u.last)) : null),
         h('td', null, sel),
         h('td', null, h('button', { onclick: () => act(async () => {
           if (!sel.value) throw new Error('Choose a user');

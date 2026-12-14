@@ -437,7 +437,8 @@ function queueLookups(ctx, st) {
   const seen = {};
   st.items.forEach(function (rec) {
     const id = rec.userId;
-    if (seen[id] || userMap[id] || st.looked[id]) return;
+    if (seen[id] || st.looked[id]) return;
+    if (userMap[id] && store.findUser(userMap[id])) return;
     seen[id] = true;
     const known = unmatched[id];
     const checkedAt = known ? Date.parse(known.checkedAt || known.seenAt || 0) : 0;
@@ -447,7 +448,12 @@ function queueLookups(ctx, st) {
 }
 
 function loginFor(cfg, aadId, info, nowIso) {
-  if (cfg.userMap[aadId]) return cfg.userMap[aadId];
+  if (cfg.userMap[aadId]) {
+    // A link to a YouTrack login that no longer exists (e.g. the login was renamed) is dropped,
+    // and the person is matched again by e-mail.
+    if (store.findUser(cfg.userMap[aadId])) return cfg.userMap[aadId];
+    delete cfg.userMap[aadId];
+  }
   const prev = cfg.unmatched[aadId] || {};
   const fresh = !!(info && !info.failed);
   const name = fresh ? info.name : prev.name;
@@ -504,6 +510,7 @@ function finish(ctx, st) {
 
   const byLogin = {};
   const loginCache = {};
+  const unmatchedStats = {};
   let matchedItems = 0;
   st.items.forEach(function (rec) {
     if (!(rec.userId in loginCache)) {
@@ -511,7 +518,15 @@ function finish(ctx, st) {
       loginCache[rec.userId] = loginFor(cfg, rec.userId, info || null, nowIso);
     }
     const login = loginCache[rec.userId];
-    if (!login) return;
+    if (!login) {
+      // Remember what this unmatched person has in Teams, so an admin can recognise them.
+      const sx = unmatchedStats[rec.userId] = unmatchedStats[rec.userId] || { items: 0, first: null, last: null };
+      const day = String(rec.start).slice(0, 10);
+      sx.items++;
+      if (!sx.first || day < sx.first) sx.first = day;
+      if (!sx.last || day > sx.last) sx.last = day;
+      return;
+    }
     const reason = cfg.reasons[rec.reasonId];
     const out = {
       id: rec.id,
@@ -530,6 +545,10 @@ function finish(ctx, st) {
     if (demoRun) out.demo = true;
     (byLogin[login] = byLogin[login] || []).push(out);
     matchedItems++;
+  });
+
+  Object.keys(unmatchedStats).forEach(function (id) {
+    if (cfg.unmatched[id]) Object.assign(cfg.unmatched[id], unmatchedStats[id]);
   });
 
   // Replace each tracked employee's records inside the window; keep older history untouched.

@@ -315,6 +315,7 @@ Done in 1.5.0: separate *Upcoming* column for approved leave after today (Leaves
 Done in 1.5.1: the widgets follow the theme selected in YouTrack (not the operating system); the theme switch was removed.
 Done in 1.6.0: dates follow the user's YouTrack date format; every date field can be typed as well as picked from a calendar.
 Done in 1.7.0: manual adjustments for a date range, with the working days filled in automatically.
+Done in 1.7.1: unmatched Teams people show how many leave items they have and their dates; links to a YouTrack login that no longer exists are re-matched by e-mail.
 
 Planned:
 - `ADMIN_UPDATE_APP` permission for app-wide settings
